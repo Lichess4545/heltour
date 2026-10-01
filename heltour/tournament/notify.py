@@ -279,6 +279,11 @@ def notify_mods_team_creation_failed(
     message = f"ERROR: Team creation requested by {username} failed after {time}."
     _send_notification("mod", league, message)
 
+@receiver(signals.notify_mods_availibility_changed, dispatch_uid="heltour.tournament.notify")
+def notify_mods_availability_changed(round_, player, **kwargs):
+    message = f"Player {player} is unavailable for {round}, unpublished pairings already exist."
+    _send_notification("mod", round_.season.league, message)
+
 
 @receiver(signals.pairings_generated, dispatch_uid='heltour.tournament.notify')
 def pairings_generated(round_, **kwargs):
