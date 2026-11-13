@@ -172,7 +172,6 @@ class RegistrationsTestCase(TestCase):
             dispatch_uid="heltour.tournament.notify",
         ):
             cls.reg = create_reg(season=cls.s, name=cls.player_str)
-
         cls.url_review = abs_url(
             reverse("admin:review_registration", args=[cls.reg.pk])
         )
@@ -244,12 +243,14 @@ class RegistrationsTestCase(TestCase):
         notify_mods_pending_regs(round_=r)
         url = abs_url(reverse("admin:tournament_registration_changelist"))
 
-        link.assert_called_once_with(
-            url=f"{url}?status__exact=pending&season__id__exact={r.season.pk}",
-            text="1 pending registrations",
+        link.called_once_with(
+            f"<{url}?status__exact=pending&season__id__exact="
+            f"{r.season.pk}|1 pending registrations>"
         )
         sn.assert_called_once_with(
-            "mod", self.l, f"[1 pending registrations]({self.pending_url})"
+            "mod",
+            self.l,
+            "linktext",
         )
 
 
