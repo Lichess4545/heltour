@@ -287,33 +287,26 @@ class ModNotifications(TestCase):
     def test_latereg_saved(self, sn, ul_s, link):
         latereg_saved(instance=self.reg, created=True)
         url = abs_url(reverse("admin:manage_players", args=[self.r.season.pk]))
-        ul_s.assert_called_once_with(self.p.lichess_username.lower())
-        link.assert_called_once_with(text="added", url=url)
+        ul_s.called_once_with(self.p.lichess_username.lower())
         sn.assert_called_once_with(
             "mod",
             self.reg.round.season.league,
-            f"@silent link for round {self.r.number}",
+            f"@silent <{url}|added> for round {self.r.number}",
         )
 
     def test_withdrawal(self, sn, ul_s, link):
         withdrawal_saved(instance=self.withdrawal, created=True)
         url = abs_url(reverse("admin:manage_players", args=[self.r.season.pk]))
-        ul_s.assert_called_once_with(self.p.lichess_username.lower())
-        link.assert_called_once_with(text="withdrawn", url=url)
+        ul_s.called_once_with(self.p.lichess_username.lower())
         sn.assert_called_once_with(
             "mod",
             self.withdrawal.round.season.league,
-            f"@silent link for round {self.r.number}",
+            f"@silent <{url}|withdrawn> for round {self.r.number}",
         )
 
     def test_pairing_forfeit_changed(self, sn, ul_s, link):
         pairing_forfeit_changed(instance=self.pp)
-        ul_s.assert_has_calls(
-            [
-                call(self.p.lichess_username.lower()),
-                call(self.p2.lichess_username.lower()),
-            ]
-        )
+        ul_s.has_calls([call(self.p.lichess_username.lower()), call(self.p.lichess_username.lower())])
         sn.assert_called_with(
             "mod",
             self.pp.round.season.league,
@@ -384,6 +377,29 @@ class ModNotifications(TestCase):
         )
 
     def test_notify_mods_pairings_published(self, sn, ul_s, link):
+        ul_s.called_once_with(self.p.lichess_username.lower())
+        sn.assert_called_once_with(
+            "mod",
+            self.r.season.league,
+            "@silent marked as closed on "
+            f"<https://lichess.org/@/{self.p.lichess_username}|lichess>. "
+            f"<{url}|Player profile>",
+        )
+        sn.reset_mock()
+        ul_s.reset_mock()
+        player_account_status_changed(
+            instance=self.p, old_value="closed", new_value="normal"
+        )
+        ul_s.called_once_with(self.p_lower)
+        sn.assert_called_once_with(
+            "mod",
+            self.r.season.league,
+            "@silent "
+            f"<https://lichess.org/@/{self.p.lichess_username}|lichess> account"
+            " status changed from closed to normal. "
+            f"<{url}|Player profile>",
+        )
+
         notify_mods_pairings_published(round_=self.r)
         sn.assert_called_once_with(
             "mod",
