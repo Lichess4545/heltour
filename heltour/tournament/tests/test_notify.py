@@ -88,13 +88,13 @@ class UnderscoreFunctions(TestCase):
         atm = "another test message"
         result = _send_notification(notification_type="mod", league=self.l, text=tm)
         self.assertEqual(result, None)
-        sm.assert_called_once_with(ANY, "#test_mods", tm, "(no topic)")
+        sm.assert_called_once_with(channel="#test_mods", text=tm)
         sm.reset_mock()
         result_c = _send_notification(
             notification_type="captains", league=self.l, text=atm
         )
         self.assertEqual(result_c, None)
-        sm.assert_called_once_with(ANY, "#test_captains", atm, "(no topic)")
+        sm.assert_called_once_with(channel="#test_captains", text=atm)
 
     @patch("heltour.tournament.notify.direct_user_message", autospec=True)
     def test_message_user(self, sm):
@@ -244,8 +244,8 @@ class RegistrationsTestCase(TestCase):
         url = abs_url(reverse("admin:tournament_registration_changelist"))
 
         link.assert_called_once_with(
-            f"<{url}?status__exact=pending&season__id__exact="
-            f"{r.season.pk}|1 pending registrations>"
+            url=f"{url}?status__exact=pending&season__id__exact={r.season.pk}",
+            text="1 pending registrations",
         )
         sn.assert_called_once_with("mod", self.l, "linktext")
 
