@@ -1,9 +1,9 @@
-from unittest.mock import patch
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_save
-from django.test import TestCase, SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from heltour.tournament.models import (
@@ -34,11 +34,14 @@ from heltour.tournament.models import (
     get_fide_dp,
     get_gameid_from_gamelink,
     normalize_gamelink,
+<<<<<<< HEAD
 )
 from heltour.tournament.notify import (
     latereg_saved,
     mod_request_created,
     registration_saved,
+=======
+>>>>>>> f2afb6e9 (patch more stuff)
 )
 from heltour.tournament.notify import (
     latereg_saved,
