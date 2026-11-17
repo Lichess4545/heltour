@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta
 from unittest.mock import patch
+from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_save
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase, SimpleTestCase
 from django.utils import timezone
 
 from heltour.tournament.models import (
@@ -34,6 +34,11 @@ from heltour.tournament.models import (
     get_fide_dp,
     get_gameid_from_gamelink,
     normalize_gamelink,
+)
+from heltour.tournament.notify import (
+    latereg_saved,
+    mod_request_created,
+    registration_saved,
 )
 from heltour.tournament.notify import (
     latereg_saved,
@@ -809,7 +814,7 @@ class PlayerLateRegistrationTestCase(TestCase):
         cls.r1 = get_round("lone", 1)
         cls.r2 = get_round("lone", 2)
         cls.p, _ = Player.objects.get_or_create(lichess_username="lateplayer")
-        with DisconnectSignal(
+        with Shush(), DisconnectSignal(
             signal=post_save,
             receiver=latereg_saved,
             sender=PlayerLateRegistration,
@@ -832,7 +837,11 @@ class PlayerLateRegistrationTestCase(TestCase):
         self.assertEqual(pb.type, "half-point-bye")
 
     def test_lateregistration_team(self):
+<<<<<<< HEAD
         with DisconnectSignal(
+=======
+        with Shush(), DisconnectSignal(
+>>>>>>> d0fb6ec8 (disconnect signals in test_models)
             signal=post_save,
             receiver=latereg_saved,
             sender=PlayerLateRegistration,
@@ -1053,6 +1062,7 @@ class ModRequestTestCase(TestCase):
 
     @patch("heltour.tournament.signals.mod_request_created.send")
     @patch("heltour.tournament.signals.mod_request_approved.send")
+<<<<<<< HEAD
     def test_withdraw(self, approved_send, created_send):
         mr = ModRequest.objects.create(
             season=self.s,
@@ -1063,10 +1073,40 @@ class ModRequestTestCase(TestCase):
             status="pending",
         )
         mr.approve()
+=======
+    def test_withdraw(self, approved_send):
+        with Shush(), DisconnectSignal(
+            signal=post_save,
+            receiver=mod_request_created,
+            sender=ModRequest,
+            dispatch_uid="heltour.tournament.automod",
+        ):
+            mr = ModRequest.objects.create(
+                season=self.s,
+                round=self.r,
+                pairing=self.tp,
+                requester=self.p1,
+                type="withdraw",
+                status="pending",
+            )
+        with Shush(), DisconnectSignal(
+            signal=post_save,
+            receiver=mod_request_created,
+            sender=ModRequest,
+            dispatch_uid="heltour.tournament.automod",
+        ):
+            mr.approve()
+>>>>>>> d0fb6ec8 (disconnect signals in test_models)
         self.assertEqual(mr.status, "approved")
         self.assertEqual(mr.status_changed_by, "System")
         self.assertTrue(approved_send.called)
-        mr.reject()
+        with Shush(), DisconnectSignal(
+            signal=post_save,
+            receiver=mod_request_created,
+            sender=ModRequest,
+            dispatch_uid="heltour.tournament.automod",
+        ):
+            mr.reject()
         self.assertEqual(mr.status, "rejected")
 
 
