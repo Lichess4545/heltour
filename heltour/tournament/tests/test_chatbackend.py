@@ -3,6 +3,7 @@ from unittest.mock import ANY, call, patch
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from heltour.tournament.chat_client import SlackGroup, SlackUser
 from heltour.tournament.chatbackend import (
     bold,
     cb_create_team_channel,
@@ -24,7 +25,6 @@ from heltour.tournament.chatbackend import (
     userlink_ping,
     userlink_silent,
 )
-from heltour.tournament.slackapi import SlackGroup, SlackUser
 from heltour.tournament.tests.testutils import Shush, createCommonLeagueData, get_team
 
 
