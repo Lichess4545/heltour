@@ -40,6 +40,7 @@ django-celery-results = "^2.6.0"
 djangorestframework = "==3.17.*"
 email-validator = "==2.4.*"
 email-normalize = "==3.2.*"
+packaging = "^26.4"
 
 [tool.poetry.group.dev.dependencies]
 djangorestframework-stubs = "==3.14.4"
