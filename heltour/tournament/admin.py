@@ -2430,6 +2430,7 @@ class SeasonPlayerAdmin(_BaseAdmin):
         by_email = {u.email: u.id for u in slack_users}
         by_lichess_username = {u.lichess_username: u.id for u in slack_users}
         linked = 0
+        total = queryset.count()
 
         for sp in queryset.filter(
             is_active=True, player__slack_user_id=""
@@ -2440,12 +2441,13 @@ class SeasonPlayerAdmin(_BaseAdmin):
                 or by_lichess_username.get(li_username)
             )
             if uid:
-                sp.player.link_slack_account(lichess_username=li_username, slack_id=uid)
+                sp.player.link_slack_account(
+                    lichess_username=li_username, slack_user_id=uid
+                )
                 linked += 1
-        count = queryset.count()
         self.message_user(
             request,
-            f"Linked {linked} of {count} players, {count - linked} unknown."
+            f"Linked {linked} of {total} players, {total - linked} unknown or already linked."
         )
         return redirect("admin:tournament_seasonplayer_changelist")
 
