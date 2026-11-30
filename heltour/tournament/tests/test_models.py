@@ -433,9 +433,7 @@ class SeasonTestCase(TestCase):
         link = p1.link_slack_account("Player1", "SLACKID")
         self.assertFalse(link)
         linked_signal.assert_not_called()
-        set_user_profile.assert_called_once_with(
-            sender=ANY, user_id="SLACKID", lichess_username="Player1"
-        )
+        set_user_profile.assert_not_called()
 
 
 class TeamTestCase(TestCase):
