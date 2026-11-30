@@ -19,7 +19,7 @@ from heltour.tournament.models import (
     TeamPairing,
     TeamPlayerPairing,
 )
-from heltour.tournament.chatbackend import ChatBackendError, SlackGroup
+from heltour.tournament.chatbackend import ChatBackendError
 from heltour.tournament.tasks import (
     _create_broadcast_grouping,
     _create_or_update_broadcast,
