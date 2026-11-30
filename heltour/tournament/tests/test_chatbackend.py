@@ -4,6 +4,7 @@ from unittest.mock import ANY, Mock, call, patch
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from heltour.tournament.chat_client import SlackGroup, SlackUser
 from heltour.tournament.chatbackend import (
     bold,
     cb_create_team_channel,
@@ -27,7 +28,7 @@ from heltour.tournament.chatbackend import (
     userlink_ping,
     userlink_silent,
 )
-from heltour.tournament.slackapi import SlackClient, SlackGroup, SlackUser
+from heltour.tournament.slackapi import SlackClient
 from heltour.tournament.tests.testutils import Shush, createCommonLeagueData, get_team
 from heltour.tournament.zulipapi import ZulipClient, ZulipRateLimitHit
 
@@ -352,7 +353,7 @@ class FakeZulipClient(ZulipClient):
                 "email": "no@fakeimail",
                 "full_name": "glbert",
                 "profile_data": {
-                    self.lichess_custom_field_id: {"value": "blind_gilbert"}
+                    str(self.lichess_custom_field_id): {"value": "blind_gilbert"}
                 },
             },
         }
@@ -364,14 +365,18 @@ class FakeZulipClient(ZulipClient):
                     "timezone": "UTC",
                     "delivery_email": "lakinwecker@example.com",
                     "full_name": "lakinwecker",
-                    "profile_data": {self.lichess_custom_field_id: {"value": "lakin"}},
+                    "profile_data": {
+                        str(self.lichess_custom_field_id): {"value": "lakin"}
+                    },
                 },
                 {
                     "user_id": 2,
                     "timezone": "MST",
                     "delivery_email": "no@fakeimail",
                     "full_name": "glbert",
-                    "profile_data": {self.lichess_custom_field_id: {"value": "glbert"}},
+                    "profile_data": {
+                        str(self.lichess_custom_field_id): {"value": "glbert"}
+                    },
                 },
             ],
         }

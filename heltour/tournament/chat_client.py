@@ -2,7 +2,15 @@ from collections import namedtuple
 
 SlackUser = namedtuple(
     "SlackUser",
-    ["id", "name_deprecated", "real_name", "display_name", "email", "tz_offset"],
+    [
+        "id",
+        "name_deprecated",
+        "real_name",
+        "display_name",
+        "email",
+        "tz_offset",
+        "lichess_username",
+    ],
 )
 SlackGroup = namedtuple("SlackGroup", ["id", "name"])
 
