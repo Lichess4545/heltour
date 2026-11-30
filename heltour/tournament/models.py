@@ -974,6 +974,9 @@ class Player(_BaseModel):
     @classmethod
     def link_slack_account(cls, lichess_username, slack_user_id):
         player = Player.get_or_create(lichess_username)
+        signals.do_set_user_profile_field.send(
+            sender=cls, user_id=slack_user_id, lichess_username=lichess_username
+        )
         if player.slack_user_id == slack_user_id:
             # No change needed
             return False
@@ -981,8 +984,11 @@ class Player(_BaseModel):
             reversion.set_comment('Link slack account')
             player.slack_user_id = slack_user_id
             player.save()
-            signals.slack_account_linked.send(sender=cls, lichess_username=lichess_username,
-                                              slack_user_id=slack_user_id)
+            signals.slack_account_linked.send(
+                sender=cls,
+                lichess_username=lichess_username,
+                slack_user_id=slack_user_id,
+            )
             return True
 
     def is_available_for(self, round_):

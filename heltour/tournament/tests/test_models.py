@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_save
@@ -414,16 +414,28 @@ class SeasonTestCase(TestCase):
         self.assertTrue(self.season.alternates_manager_enabled())
         self.assertEqual(self.season.alternates_manager_setting(), am)
 
-    @patch("heltour.tournament.signals.slack_account_linked.send")
-    def test_player_link_slack(self, linked_signal):
+    @patch("heltour.tournament.signals.slack_account_linked.send", autspec=True)
+    @patch("heltour.tournament.signals.do_set_user_profile_field.send", autospec=True)
+    def test_player_link_slack(self, set_user_profile, linked_signal):
         p1 = get_player("Player1")
         link = p1.link_slack_account("Player1", "SLACKID")
         self.assertTrue(link)
-        self.assertTrue(linked_signal.called)
+        linked_signal.assert_called_once_with(
+            sender=ANY, lichess_username="Player1", slack_user_id="SLACKID"
+        )
+        set_user_profile.assert_called_once_with(
+            sender=ANY, user_id="SLACKID", lichess_username="Player1"
+        )
         p1.refresh_from_db()
         self.assertEqual(p1.slack_user_id, "SLACKID")
+        linked_signal.reset_mock()
+        set_user_profile.reset_mock()
         link = p1.link_slack_account("Player1", "SLACKID")
         self.assertFalse(link)
+        linked_signal.assert_not_called()
+        set_user_profile.assert_called_once_with(
+            sender=ANY, user_id="SLACKID", lichess_username="Player1"
+        )
 
 
 class TeamTestCase(TestCase):

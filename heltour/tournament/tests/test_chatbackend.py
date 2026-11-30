@@ -1,3 +1,4 @@
+from contextlib import suppress
 from unittest.mock import ANY, Mock, call, patch
 
 from django.conf import settings
@@ -28,7 +29,7 @@ from heltour.tournament.chatbackend import (
 )
 from heltour.tournament.slackapi import SlackClient, SlackGroup, SlackUser
 from heltour.tournament.tests.testutils import Shush, createCommonLeagueData, get_team
-from heltour.tournament.zulipapi import ZulipClient
+from heltour.tournament.zulipapi import ZulipClient, ZulipError
 
 
 @patch(
@@ -589,17 +590,20 @@ class ZulipFormatTestCase(SimpleTestCase):
     return_value=FakeZulipClient(),
 )
 class ZulipTeamChannelTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        createCommonLeagueData()
+        cls.t1 = get_team("Team 1")
+
     def test_cb_create_team_channel(self, nf):
         nf().client.add_subscriptions.return_value = {"result": "success"}
         nf().client.get_stream_id.return_value = {
             "result": "success",
             "stream_id": "1337",
         }
-        createCommonLeagueData()
-        t1 = get_team("Team 1")
         with Shush():
             cb_create_team_channel(
-                team=t1,
+                team=self.t1,
                 channel_name="S0_Team1",
                 user_ids=["1", "2"],
                 topic="Welcome!",
@@ -640,3 +644,38 @@ class ZulipTeamChannelTest(TestCase):
             }
         )
         self.assertEqual("1337", get_team("Team 1").slack_channel)
+
+    def test_cb_create_team_channel_errors(self, nf):
+        nf().client.add_subscriptions.reset_mock()
+        nf().client.add_subscriptions.return_value = {
+            "result": "error", "code": "RATE_LIMIT_HIT", "msg": "msg", "retry-after": 0
+        }
+        with Shush(), suppress(ZulipError):
+            cb_create_team_channel(
+                team=self.t1,
+                channel_name="S0_Team1",
+                user_ids=["1", "2"],
+                topic="Welcome!",
+                intro_message="Welcome to the new season, Team1",
+            )
+
+        expected_call = call(
+            streams=[{"name": "S0_Team1", "description": "Welcome!"}],
+            principals=[1, 2, settings.ZULIP_LISTENING_BOT, settings.ZULIP_HELTOUR_BOT],
+            invite_only=True,
+            history_public_to_subscribers=False,
+            can_add_subscribers_group={
+                "direct_members": [
+                    1, 2, settings.ZULIP_LISTENING_BOT, settings.ZULIP_HELTOUR_BOT
+                ],
+                "direct_subgroups": [],
+            },
+            can_remove_subscribers_group={"direct_members": [], "direct_subgroups": []},
+            can_administer_channel_group={
+                "direct_members": [], "direct_subgroups": [nf().captains_group_id]
+            },
+        )
+        nf().client.add_subscriptions.assert_has_calls([expected_call, expected_call])
+        self.assertEqual(
+            nf().client.add_subscriptions.call_count, settings.ZULIP_RETRIES + 1
+        )

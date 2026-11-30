@@ -257,7 +257,7 @@ class ZulipClient(ChatClient):
             },
         )
         if r["result"] != "success":
-            if settings.ZULIP_ERROR_LOGGING:
+            if settings.ZULIP_ERROR_LOGGING and r["code"] != "RATE_LIMIT_HIT":
                 self._send_message(
                     channel=settings.ZULIP_ERROR_LOG,
                     text=(
