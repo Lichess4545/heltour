@@ -1152,8 +1152,9 @@ def slack_account_linked(lichess_username, slack_user_id, **kwargs):
     direct_user_message(
         username=lichess_username.lower(),
         text=(
-            "Your Slack account has been successfully linked to "
-            f"the lichess account {lichess_username}."
+            "Your account has been successfully linked to "
+            f"the lichess account {lichess_username}. "
+            "Contact a moderator if this is incorrect."
         ),
         userid=slack_user_id,
     )

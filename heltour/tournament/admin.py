@@ -2426,26 +2426,6 @@ class SeasonPlayerAdmin(_BaseAdmin):
         return redirect("admin:tournament_seasonplayer_changelist")
 
     def link_players(self, request, queryset):
-
-        def set_player_slackid(sp: SeasonPlayer, slack_id: str) -> None:
-            sp.player.slack_user_id = slack_id
-            sp.player.save()
-            chatbackend.set_user(
-                user_id=slack_id,
-                lichess_username=sp.player.lichess_username,
-            )
-            lichesslink = f"{settings.LICHESS_DOMAIN}@/{sp.player.lichess_username}"
-            text = (
-                f"We linked your {chatbackend.chatbackend()} account to the lichess account "
-                f"{chatbackend.link(url=lichesslink, text=sp.player.lichess_username)}. "
-                "If that is not your lichess account, please contact a moderator."
-            )
-            chatbackend.direct_user_message(
-                username=slack_id,
-                text=text,
-                userid=slack_id,
-            )
-
         slack_users = chatbackend.get_user_list()
         by_email = {u.email: u.id for u in slack_users}
         by_lichess_username = {u.lichess_username: u.id for u in slack_users}
@@ -2454,15 +2434,14 @@ class SeasonPlayerAdmin(_BaseAdmin):
         for sp in queryset.filter(
             is_active=True, player__slack_user_id=""
         ).select_related("player").nocache():
-            uid = by_email.get(sp.player.email)
+            li_username = sp.player.lichess_username
+            uid = (
+                by_email.get(sp.player.email)
+                or by_lichess_username.get(li_username)
+            )
             if uid:
-                set_player_slackid(sp=sp, slack_id=uid)
+                sp.player.link_slack_account(lichess_username=li_username, slack_id=uid)
                 linked += 1
-            else:
-                uid = by_lichess_username.get(sp.player.lichess_username)
-                if uid:
-                    set_player_slackid(sp=sp, slack_id=uid)
-                    linked += 1
         count = queryset.count()
         self.message_user(
             request,

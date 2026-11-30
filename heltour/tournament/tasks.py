@@ -43,6 +43,7 @@ from heltour.tournament.chatbackend import (
     link,
     ping_mods,
     send_control_message,
+    set_user,
     userlink_silent
 )
 from heltour.tournament.models import (
@@ -1127,3 +1128,17 @@ def pairing_changed(instance, created, **kwargs):
         game_id = get_gameid_from_gamelink(instance.game_link)
         if game_id:
             lichessapi.add_watch(game_id)
+
+
+@receiver(signals.do_set_user_profile_field, dispatch_uid="heltour.tournament.tasks")
+def do_set_user_profile_field(
+    sender, user_id: str, lichess_username: str, **kwargs
+) -> None:
+    set_user_profile_field.apply_async(
+        kwargs={"user_id": user_id, "lichess_username": lichess_username}
+    )
+
+
+@app.task()
+def set_user_profile_field(user_id: str, lichess_username: str) -> None:
+    set_user(user_id=user_id, lichess_username=lichess_username)
