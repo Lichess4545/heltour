@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class ZulipClient(ChatClient):
     def __init__(self, zulip_env: str):
         self.client = Client(config_file=zulip_env, client="ZulipHeltour")
-        register = self.client.register(event_types=["realm"])
+        register = self.client.register(fetch_event_types=["realm", "custom_profile_fields", "realm_user_groups"])
         if not register["result"] == "success":
             raise ZulipError(f"ERROR in getting client register: {register['msg']}")
         else:
@@ -56,7 +56,8 @@ class ZulipClient(ChatClient):
                 self.captains_group_id = next(
                     x["id"]
                     for x in register["realm_user_groups"]
-                    if "aptain" in x["name"] # should be improved once the name is fixed
+                    if x["name"]  == "Captains4545" # group name fixed according to mods
+                    # should maybe still be a setting.
                 )
             except KeyError as e:
                 logger.error(
