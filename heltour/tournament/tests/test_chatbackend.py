@@ -29,7 +29,7 @@ from heltour.tournament.chatbackend import (
 )
 from heltour.tournament.slackapi import SlackClient, SlackGroup, SlackUser
 from heltour.tournament.tests.testutils import Shush, createCommonLeagueData, get_team
-from heltour.tournament.zulipapi import ZulipClient, ZulipError
+from heltour.tournament.zulipapi import ZulipClient, ZulipRateLimitHit
 
 
 @patch(
@@ -588,6 +588,39 @@ class ZulipFormatTestCase(SimpleTestCase):
 @patch(
     "heltour.tournament.chatbackend.notifier",
     return_value=FakeZulipClient(),
+    
+)
+class ZulipTestRateLimit(SimpleTestCase):
+    def test__message_rate_limit(self, nf) -> None:
+        nf().client.send_message.return_value={
+            "result": "ERROR",
+            "code": "RATE_LIMIT_HIT",
+            "msg": "error msg",
+            "retry-after": 0,
+        }
+        with Shush(), suppress(ZulipRateLimitHit):
+            nf()._message(
+                channel="somechannel",
+                channel_type="channel",
+                text="test message",
+            )
+        exp_call = call(
+            {
+                "type": "channel",
+                "to": "somechannel",
+                "content": "test message",
+                "topic": "(no topic)",
+            }
+        )
+        nf().client.send_message.assert_has_calls([exp_call, exp_call])
+        self.assertEqual(
+            nf().client.send_message.call_count, settings.ZULIP_RETRIES + 1
+        )
+
+
+@patch(
+    "heltour.tournament.chatbackend.notifier",
+    return_value=FakeZulipClient(),
 )
 class ZulipTeamChannelTest(TestCase):
     @classmethod
@@ -650,7 +683,7 @@ class ZulipTeamChannelTest(TestCase):
         nf().client.add_subscriptions.return_value = {
             "result": "error", "code": "RATE_LIMIT_HIT", "msg": "msg", "retry-after": 0
         }
-        with Shush(), suppress(ZulipError):
+        with Shush(), suppress(ZulipRateLimitHit):
             cb_create_team_channel(
                 team=self.t1,
                 channel_name="S0_Team1",
