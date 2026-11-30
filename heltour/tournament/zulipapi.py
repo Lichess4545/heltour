@@ -7,8 +7,7 @@ import reversion
 from django.conf import settings
 from zulip import Client, ZulipError
 
-from heltour.tournament.chat_client import ChatClient
-from heltour.tournament.slackapi import SlackGroup, SlackUser
+from heltour.tournament.chat_client import ChatClient, SlackGroup, SlackUser
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +15,9 @@ logger = logging.getLogger(__name__)
 class ZulipClient(ChatClient):
     def __init__(self, zulip_env: str):
         self.client = Client(config_file=zulip_env, client="ZulipHeltour")
-        register = self.client.register(fetch_event_types=["realm", "custom_profile_fields", "realm_user_groups"])
+        register = self.client.register(
+            fetch_event_types=["realm", "custom_profile_fields", "realm_user_groups"]
+        )
         if not register["result"] == "success":
             raise ZulipError(f"ERROR in getting client register: {register['msg']}")
         else:
@@ -299,7 +300,7 @@ class ZulipClient(ChatClient):
 
     def _get_lichess_username_from_profile(self, profile: dict[str, str]) -> str:
         try:
-            return profile["profile_data"][self.lichess_custom_field_id]["value"]
+            return profile["profile_data"][str(self.lichess_custom_field_id)]["value"]
         except KeyError:
             return ""
 
