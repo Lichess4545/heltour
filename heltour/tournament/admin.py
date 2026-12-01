@@ -2387,7 +2387,7 @@ class SeasonPlayerAdmin(_BaseAdmin):
     raw_id_fields = ('player', 'registration')
     autocomplete_fields = ('player',)
     league_id_field = 'season__league_id'
-    actions = ["bulk_email", "link_reminder", "link_players"]
+    actions = ["bulk_email", "link_reminder", "link_players", "set_profile_field"]
 
     def in_slack(self, sp):
         return bool(sp.player.slack_user_id)
@@ -2449,6 +2449,15 @@ class SeasonPlayerAdmin(_BaseAdmin):
             request,
             f"Linked {linked} of {total} players, {total - linked} unknown or already linked."
         )
+        return redirect("admin:tournament_seasonplayer_changelist")
+
+    def set_profile_field(self, request, queryset):
+        total = queryset.count()
+        for sp in queryset.filter(is_active=True).exclude(player__slack_user_id="").select_related("player").nocache():
+            signals.do_set_user_profile_field.send(
+                sender=self, user_id=sp.player.slack_user_id, lichess_username=sp.player.lichess_username
+            )
+        self.message_user(request, f"Tried to update profile field of {total} players.")
         return redirect("admin:tournament_seasonplayer_changelist")
 
     def bulk_email(self, request, queryset):
