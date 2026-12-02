@@ -51,7 +51,14 @@ def _message_user(league, username, text, userid=0):
             logger.error(sys.exc_info())
 
 
-def _message_multiple_users(league, usernames, text, userids=0):
+def _message_multiple_users(
+    league,
+    usernames: list[str],
+    text: str,
+    userids: list[str]|None=None,
+):
+    if userids is None:
+        userids = [0]
     if league.enable_notifications:
         try:
             multiple_user_message(usernames=usernames, text=text, userids=userids)
@@ -1145,8 +1152,9 @@ def slack_account_linked(lichess_username, slack_user_id, **kwargs):
     direct_user_message(
         username=lichess_username.lower(),
         text=(
-            "Your Slack account has been successfully linked to "
-            f"the lichess account {lichess_username}."
+            "Your account has been successfully linked to "
+            f"the lichess account {lichess_username}. "
+            "Contact a moderator if this is incorrect."
         ),
         userid=slack_user_id,
     )

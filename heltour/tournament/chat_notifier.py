@@ -1,6 +1,4 @@
-from collections import namedtuple
-
-from heltour.tournament.chat_client import ChatClient
+from heltour.tournament.chat_client import ChatClient, SlackUser
 
 
 class Notifier:
@@ -79,11 +77,14 @@ class Notifier:
             team, channel_name, user_ids, topic, intro_message
         )
 
-    def get_user(self, user_id: str) -> namedtuple:
+    def get_user(self, user_id: str) -> SlackUser:
         return self.chat.get_user(user_id)
 
-    def get_user_list(self) -> list[namedtuple]:
+    def get_user_list(self) -> list[SlackUser]:
         return self.chat.get_user_list()
+
+    def set_user(self, user_id: str, lichess_username: str) -> None:
+        return self.chat.set_user(user_id, lichess_username)
 
     def invite_user(self, email: str) -> None:
         return self.chat.invite_user(email)
