@@ -56,8 +56,27 @@ build-backend = "poetry.core.masonry.api"
 python-version = "3.12"
 
 [tool.ty.src]
-exclude = ["heltour/tournament"]
-include = ["heltour/api_v2"]
+exclude = [
+	"heltour/tournament/management/",
+	"heltour/tournament/tests/",
+	"heltour/tournament/admin.py",
+	"heltour/tournament/alternates_manager.py",
+	"heltour/tournament/api.py",
+	"heltour/tournament/automod.py",
+	"heltour/tournament/forms.py",
+	"heltour/tournament/models.py",
+	"heltour/tournament/notify.py",
+	"heltour/tournament/oauth.py",
+	"heltour/tournament/pairinggen.py",
+	"heltour/tournament/simulation.py",
+	"heltour/tournament/spreadsheet.py",
+#	"heltour/tournament/tasks.py",
+	"heltour/tournament/teamgen.py",
+	"heltour/tournament/urls.py",
+	"heltour/tournament/views.py",
+	"heltour/tournament/workflows.py",
+]
+include = ["heltour/api_v2", "heltour/tournament/"]
 
 [tool.django-stubs]
 django_settings_module = "heltour.test_settings"
