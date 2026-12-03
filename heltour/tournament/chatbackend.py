@@ -1,10 +1,9 @@
-from collections import namedtuple
 from functools import cache
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from heltour.tournament.chat_client import ChatClient
+from heltour.tournament.chat_client import ChatClient, SlackUser
 from heltour.tournament.chat_notifier import Notifier
 
 
@@ -14,13 +13,6 @@ class ChatBackendError(Exception):
 
 class InvitationFailedError(ChatBackendError):
     pass
-
-
-SlackUser = namedtuple(
-    "SlackUser",
-    ["id", "name_deprecated", "real_name", "display_name", "email", "tz_offset"],
-)
-SlackGroup = namedtuple("SlackGroup", ["id", "name"])
 
 
 def make_chat_client(backend: str) -> ChatClient:
@@ -128,14 +120,14 @@ def cb_create_team_channel(
         raise ChatBackendError
 
 
-def get_user(user_id: str) -> namedtuple:
+def get_user(user_id: str) -> SlackUser:
     try:
         return notifier().get_user(user_id)
     except ChatClient.ChatBackendError:
         raise ChatBackendError
 
 
-def get_user_list() -> list[namedtuple]:
+def get_user_list() -> list[SlackUser]:
     try:
         return notifier().get_user_list()
     except ChatClient.ChatBackendError:

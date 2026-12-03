@@ -1,5 +1,4 @@
 import logging
-from collections import namedtuple
 from time import sleep
 
 import requests
@@ -7,16 +6,9 @@ import reversion
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from heltour.tournament.chat_client import ChatClient
+from heltour.tournament.chat_client import ChatClient, SlackGroup, SlackUser
 
 logger = logging.getLogger(__name__)
-
-
-SlackUser = namedtuple(
-    "SlackUser",
-    ["id", "name_deprecated", "real_name", "display_name", "email", "tz_offset"],
-)
-SlackGroup = namedtuple("SlackGroup", ["id", "name"])
 
 
 class SlackClient(ChatClient):
@@ -230,7 +222,7 @@ class SlackClient(ChatClient):
                 f"Failed to sent intro message to channel {channel_name} ({group.id})"
             )
 
-    def get_user(self, user_id: str) -> namedtuple:
+    def get_user(self, user_id: str) -> SlackUser:
         url = "https://slack.com/api/users.info"
         r = requests.get(
             url, params={"user": user_id, "token": self._get_slack_token()}
@@ -248,7 +240,7 @@ class SlackClient(ChatClient):
             m.get("tz_offset"),
         )
 
-    def get_user_list(self) -> list[namedtuple]:
+    def get_user_list(self) -> list[SlackUser]:
         url = "https://slack.com/api/users.list"
         r = requests.get(url, params={"token": self._get_slack_token()})
         json = r.json()

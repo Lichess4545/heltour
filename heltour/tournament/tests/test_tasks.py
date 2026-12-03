@@ -5,6 +5,8 @@ import responses
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from heltour.tournament.chat_client import SlackGroup
+from heltour.tournament.chatbackend import ChatBackendError
 from heltour.tournament.lichessapi import ApiClientError
 from heltour.tournament.models import (
     Broadcast,
@@ -19,7 +21,6 @@ from heltour.tournament.models import (
     TeamPairing,
     TeamPlayerPairing,
 )
-from heltour.tournament.chatbackend import ChatBackendError, SlackGroup
 from heltour.tournament.tasks import (
     _create_broadcast_grouping,
     _create_or_update_broadcast,
