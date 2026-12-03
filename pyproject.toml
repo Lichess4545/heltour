@@ -44,7 +44,7 @@ packaging = "^26.4"
 
 [tool.poetry.group.dev.dependencies]
 djangorestframework-stubs = "==3.14.4"
-ty = "^0.0.112"
+ty = "^1.1.0"
 ruff = "==0.17.6"
 
 [build-system]
@@ -70,7 +70,7 @@ exclude = [
 	"heltour/tournament/pairinggen.py",
 	"heltour/tournament/simulation.py",
 	"heltour/tournament/spreadsheet.py",
-#	"heltour/tournament/tasks.py",
+	"heltour/tournament/tasks.py",
 	"heltour/tournament/teamgen.py",
 	"heltour/tournament/urls.py",
 	"heltour/tournament/views.py",
