@@ -32,6 +32,7 @@ from heltour.tournament.templatetags.tournament_extras import (
 )
 from heltour.tournament.tests.testutils import (
     DisconnectSignal,
+    FakeChatClient,
     Shush,
     create_reg,
     createCommonLeagueData,
@@ -206,19 +207,14 @@ class TemplatesRedirectTestCase(TestCase):
         response = self.client.get(season_url("lone", "stats"))
         self.assertTemplateUsed(response, "tournament/lone_stats.html")
 
-
-@patch("heltour.tournament.forms.chatbackend_render")
-@patch("heltour.tournament.forms.chatbackend")
-@patch("heltour.gdpr.chatbackend_render")
-@patch("heltour.gdpr.chatbackend")
-@patch("heltour.tournament.views.chatbackend_render")
-@patch("heltour.tournament.views.chatbackend")
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
 class RegisterTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         createCommonLeagueData()
         cls.user = User.objects.create_user("Player1", password="test")
         cls.player = get_player("Player1")
+
 
     def test_require_login(self, *args):
         response = self.client.get(season_url("team", "register"))
@@ -451,8 +447,7 @@ class RegisterTestCase(TestCase):
         get_user_meta.assert_not_called()
 
 
-@patch("heltour.tournament.views.chatbackend_render")
-@patch("heltour.tournament.views.chatbackend")
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
 @patch("heltour.tournament.lichessapi.watch_games", return_value=None)
 class TvTestCase(TestCase):
     @classmethod
@@ -552,9 +547,7 @@ class TvTestCase(TestCase):
         self.assertContains(response, '"white_rating": 1621')
         self.assertContains(response, '"black_rating": 1684')
 
-@patch("heltour.tournament.views.dm_link")
-@patch("heltour.tournament.views.chatbackend_render")
-@patch("heltour.tournament.views.chatbackend")
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
 class PlayerProfileCase(TestCase):
     @classmethod
     def setUpTestData(cls):

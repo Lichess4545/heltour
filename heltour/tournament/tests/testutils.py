@@ -1,7 +1,10 @@
 import logging
+from unittest.mock import patch
 
 from django.urls import reverse
 
+from heltour.tournament.chat_client import ChatClient
+from heltour.tournament.chat_notifier import Notifier
 from heltour.tournament.models import (
     League,
     LonePlayerScore,
@@ -107,6 +110,30 @@ class Shush:
         if type is not None:
             logging.getLogger(__name__).error(f"Error {type}: {value}")
         return True
+
+
+class FakeChatClient(ChatClient):
+    def chatbackend_render(): return True
+    def chatbackend(): return "FakeChatBackend"
+    def dm_link(usernames, userids, add_bot): return "link_to_dm"
+    def userlink_silent(self, user): return f"@{user}"
+    def link(self, text, url): return f"[{text}]({url})"
+    def channel_message(
+        self, channel, text, topic="(no topic)"): self.sent.append((channel, text)
+    )
+
+
+class FakeChat:
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.chat = FakeChatClient()
+        cls.enterClassContext(
+            patch(
+                "heltour.tournament.chatbackend.notifier",
+                return_value=Notifier(cls.chat),
+            )
+        )
 
 
 class DisconnectSignal:

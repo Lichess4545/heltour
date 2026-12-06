@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import ANY, call, patch
+from unittest.mock import call, patch
 
 from django.db.models.signals import post_save
 from django.test import TestCase
@@ -115,9 +115,12 @@ class UnderscoreFunctions(TestCase):
             league=self.l,
             usernames= users,
             text=tm,
+            userids=["1", "3", "7", "12"],
         )
         self.assertEqual(result, None)
-        sm.assert_called_once_with(usernames=users, text=tm, userids=[0])
+        sm.assert_called_once_with(
+            usernames=users, text=tm, userids=["1", "3", "7", "12"]
+        )
 
     @patch("heltour.tournament.lichessapi.send_mail")
     def test_lichess_message(self, lichessapi_sm):
@@ -137,9 +140,15 @@ class UnderscoreFunctions(TestCase):
         self.assertEqual(_offset_str(timedelta(hours=3, minutes=5)), "185 minutes")
 
 
-@patch("heltour.tournament.notify.link", return_value="linktext", autospec=True)
 @patch(
-    "heltour.tournament.notify.userlink_silent", return_value="@silent", autospec=True
+    "heltour.tournament.notify.link",
+    side_effect=lambda text, url: f"[{text}]({url})",
+    autospec=True,
+)
+@patch(
+    "heltour.tournament.notify.userlink_silent",
+    side_effect=lambda user: "@_{user}",
+    autospec=True,
 )
 @patch("heltour.tournament.notify._send_notification", autospec=True)
 class RegistrationsTestCase(TestCase):
@@ -168,11 +177,11 @@ class RegistrationsTestCase(TestCase):
             reverse("admin:review_registration", args=[cls.reg.pk])
         )
         cls.url_regs = abs_url(reverse("admin:tournament_registration_changelist"))
-        cls.message_str = f"@silent (0) has linktext for {cls.l.name}. linktext"
         cls.pending_url = (
             f"{cls.url_regs}?status__exact=pending&season__id__exact={cls.s.pk}"
         )
         cls.registered_url = f"{cls.url_review}?_changelist_filters=status__exact%3Dpending%26season__id__exact%3D{cls.s.pk}"
+        cls.message_str = f"@_{{user}} (0) has [registered]({cls.registered_url}) for {cls.l.name}. [1 pending]({cls.pending_url})"
 
     def test_registration_saved_preseason(self, sn, ul_s, link):
         self.s.start_date = timezone.now() + timedelta(hours=5)
@@ -239,7 +248,9 @@ class RegistrationsTestCase(TestCase):
             url=f"{url}?status__exact=pending&season__id__exact={r.season.pk}",
             text="1 pending registrations",
         )
-        sn.assert_called_once_with("mod", self.l, "linktext")
+        sn.assert_called_once_with(
+            "mod", self.l, f"[1 pending registrations]({self.pending_url})"
+        )
 
 
 @patch("heltour.tournament.notify.link", return_value="link", autospec=True)
@@ -483,12 +494,12 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch(
         "heltour.tournament.notify.userlink_ping",
-        autspec=True,
+        autospec=True,
         return_value="ping_ul",
     )
     @patch("heltour.tournament.notify.link", autospec=True, return_value="link")
@@ -545,12 +556,12 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch(
         "heltour.tournament.notify.userlink_ping",
-        autspec=True,
+        autospec=True,
         return_value="ping_ul",
     )
     def test_alternate_search_reminder(self, ul_p, ul_s, sn, mu):
@@ -569,7 +580,7 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_ping",
-        autspec=True,
+        autospec=True,
         return_value="ping_ul",
     )
     def test_alternate_search_all_contacted(self, ul_p, sn, mu):
@@ -590,7 +601,7 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_ping",
-        autspec=True,
+        autospec=True,
         return_value="ping_ul",
     )
     def test_alternate_search_failed(self, ul_p, sn, mu):
@@ -610,7 +621,7 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
@@ -688,12 +699,12 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch(
         "heltour.tournament.notify.userlink_ping",
-        autspec=True,
+        autospec=True,
         return_value="ping_ul",
     )
     @patch("heltour.tournament.notify._notify_alternate_and_opponent", autospec=True)
@@ -722,7 +733,7 @@ class OtherNotifications(TestCase):
     @patch("heltour.tournament.notify.dm_link", autospec=True, return_value="dmlink")
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch("heltour.tournament.notify.link", autospec=True, return_value="link")
@@ -789,8 +800,8 @@ class OtherNotifications(TestCase):
         )
         dml.assert_has_calls(
             [
-                call(usernames=[self.p3_lower], userids=[''], add_bot=mp),
-                call(usernames=[self.p1_lower], userids=[''], add_bot=mp),
+                call(usernames=[self.p3_lower], userids=[''], add_bot=True),
+                call(usernames=[self.p1_lower], userids=[''], add_bot=True),
             ]
         )
         mmu.assert_called_once_with(
@@ -819,7 +830,7 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
@@ -861,7 +872,7 @@ class OtherNotifications(TestCase):
 
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
@@ -892,7 +903,7 @@ class OtherNotifications(TestCase):
     @patch("heltour.tournament.notify.link", autospec=True, return_value="link")
     @patch(
         "heltour.tournament.notify.userlink_silent",
-        autspec=True,
+        autospec=True,
         return_value="silent_ul",
     )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")

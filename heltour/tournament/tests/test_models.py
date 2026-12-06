@@ -1051,39 +1051,22 @@ class ModRequestTestCase(TestCase):
         cls.s = get_season("team")
         cls.tp = PlayerPairing.objects.create(white=cls.p1, black=cls.p2)
 
+    @patch("heltour.tournament.signals.mod_request_created.send")
     @patch("heltour.tournament.signals.mod_request_approved.send")
-    def test_withdraw(self, approved_send):
-        with DisconnectSignal(
-            signal=post_save,
-            receiver=mod_request_created,
-            sender=ModRequest,
-            dispatch_uid="heltour.tournament.automod",
-        ):
-            mr = ModRequest.objects.create(
-                season=self.s,
-                round=self.r,
-                pairing=self.tp,
-                requester=self.p1,
-                type="withdraw",
-                status="pending",
-            )
-        with DisconnectSignal(
-            signal=post_save,
-            receiver=mod_request_created,
-            sender=ModRequest,
-            dispatch_uid="heltour.tournament.automod",
-        ):
-            mr.approve()
+    def test_withdraw(self, approved_send, created_send):
+        mr = ModRequest.objects.create(
+            season=self.s,
+            round=self.r,
+            pairing=self.tp,
+            requester=self.p1,
+            type="withdraw",
+            status="pending",
+        )
+        mr.approve()
         self.assertEqual(mr.status, "approved")
         self.assertEqual(mr.status_changed_by, "System")
         self.assertTrue(approved_send.called)
-        with DisconnectSignal(
-            signal=post_save,
-            receiver=mod_request_created,
-            sender=ModRequest,
-            dispatch_uid="heltour.tournament.automod",
-        ):
-            mr.reject()
+        mr.reject()
         self.assertEqual(mr.status, "rejected")
 
 
