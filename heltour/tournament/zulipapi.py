@@ -1,8 +1,8 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from time import sleep
+from zoneinfo import ZoneInfo
 
-import pytz
 import reversion
 from django.conf import settings
 from zulip import Client, ZulipError
@@ -38,9 +38,12 @@ class ZulipClient(ChatClient):
                 raise ZulipBackendError("Realm settings missing") from e
             try:
                 self.lichess_custom_field_id = next(
-                    x["id"]
-                    for x in register["custom_profile_fields"]
-                    if x["name"] == "lichess account"
+                    (
+                        x["id"]
+                        for x in register["custom_profile_fields"]
+                        if x["name"] == "lichess account"
+                    ),
+                    None,
                 )
             except KeyError as e:
                 logger.error(
@@ -48,19 +51,22 @@ class ZulipClient(ChatClient):
                     "custom profile fields."
                 )
                 raise ZulipBackendError("Custom profile fields settings missing") from e
-            except IndexError as e:
+            if self.lichess_custom_field_id is None:
                 logger.error(
                     "ERROR: Custom profile field 'lichess account' does not exist."
                 )
                 raise ZulipBackendError(
                     "Custom profile field 'lichess account' missing"
-                ) from e
+                )
             try:
                 self.captains_group_id = next(
-                    x["id"]
-                    for x in register["realm_user_groups"]
-                    if x["name"]  == "Captains4545" # group name fixed according to mods
-                    # should maybe still be a setting.
+                    (
+                        x["id"]
+                        for x in register["realm_user_groups"]
+                        if x["name"]  == "Captains4545" # group name fixed according to mods
+                        # should maybe still be a setting.
+                    ),
+                    None,
                 )
             except KeyError as e:
                 logger.error(
@@ -68,11 +74,11 @@ class ZulipClient(ChatClient):
                     "user groups."
                 )
                 raise ZulipBackendError("User group settings missing") from e
-            except IndexError as e:
+            if self.captains_group_id is None:
                 logger.error(
                     "ERROR: User group 'Captains' [or similar] does not exist."
                 )
-                raise ZulipBackendError("User Group 'Captains' missing") from e
+                raise ZulipBackendError("User Group 'Captains' missing")
 
     def _message(
         self,
@@ -306,13 +312,13 @@ class ZulipClient(ChatClient):
         except KeyError:
             return ""
 
-    def _get_tz_from_profile(self, profile: dict) -> float:
+    def _get_tz_from_profile(self, profile: dict) -> float | None:
         tz = profile.get("timezone")
         if tz:
-            offset = pytz.timezone(tz).localize(datetime.now()).utcoffset()
+            offset = ZoneInfo(tz).utcoffset(datetime.now(UTC))
             if offset:
                 return offset.total_seconds()
-        return 0.0
+        return None
 
     def bold(self, text: str) -> str:
         return f"**{text}**"
@@ -429,7 +435,7 @@ class ZulipClient(ChatClient):
         return SlackUser(
             id=str(m.get("user_id")),
             display_name=m.get("full_name"),
-            email=m.get("email"),
+            email=m.get("delivery_email"),
             tz_offset=tzseconds,
             name_deprecated="",
             real_name="",
