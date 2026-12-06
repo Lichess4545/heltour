@@ -2430,6 +2430,7 @@ class SeasonPlayerAdmin(_BaseAdmin):
         by_email = {u.email: u.id for u in slack_users}
         # linking players by lichess_username.
         # note that this field is not editable by users of our zulip
+        # also, this is a temporary path. remove this after we actually moved.
         by_lichess_username = {u.lichess_username.lower(): u.id for u in slack_users}
         linked = 0
         total = queryset.count()

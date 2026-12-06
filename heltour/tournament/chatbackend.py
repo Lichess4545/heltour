@@ -111,15 +111,6 @@ def multiple_user_message(
     notifier().multiple_user_message(usernames, text, userids)
 
 
-def test_multiple_user_message(number: int=5):
-    start = perf_counter()
-    for n in range(0, number):
-        print(f"sending message {n}\n")
-        multiple_user_message(usernames=["glbert", "glbert-testuser1"], text=f"This is message #{n}.", userids=["402697", "876594"])
-    end = perf_counter()
-    print(f"Exec time: {end-start}")
-
-
 def cb_create_team_channel(
     *,
     team,
