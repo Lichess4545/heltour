@@ -113,7 +113,7 @@ class ZulipClient(ChatClient):
         if r["result"] != "success":
             if (
                 settings.ZULIP_ERROR_LOGGING
-                and r["code"] != "RATE_LIMIT_HIT"
+                and r.get("code") != "RATE_LIMIT_HIT"
                 and f"{channel}>{topic}" != settings.ZULIP_ERROR_LOG
             ):  # prevent trying to send errors about failed error messages to prevent infinite recursion when zulip is down or something
                 self._send_message(
@@ -126,7 +126,7 @@ class ZulipClient(ChatClient):
             logger.error(
                 f"Could not send message to {channel}>{topic}, error:\n{r['msg']}"
             )
-            if r["code"] == "RATE_LIMIT_HIT" and tries < settings.ZULIP_RETRIES:
+            if r.get("code") == "RATE_LIMIT_HIT" and tries < settings.ZULIP_RETRIES:
                 sleep(
                     settings.SLEEP_UNIT * r["retry-after"] * 1.05
                 )  # add 5 percent, just to be sure.
@@ -137,7 +137,7 @@ class ZulipClient(ChatClient):
                     topic=topic,
                     tries=tries + 1,
                 )
-            elif r["code"] == "RATE_LIMIT_HIT":
+            elif r.get("code") == "RATE_LIMIT_HIT":
                 logger.error(
                     f"Hit Rate Limit twice, giving up.\n"
                     f"msg: {r['msg']}\n"
@@ -177,7 +177,7 @@ class ZulipClient(ChatClient):
     def _get_channel_id(self, channel_name: str) -> int:
         r = self.client.get_stream_id(channel_name)
         if r["result"] != "success":
-            if r["code"] == "RATE_LIMIT_HIT":
+            if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
                 raise ZulipError(r["msg"])
@@ -259,7 +259,7 @@ class ZulipClient(ChatClient):
             },
         )
         if r["result"] != "success":
-            if settings.ZULIP_ERROR_LOGGING and r["code"] != "RATE_LIMIT_HIT":
+            if settings.ZULIP_ERROR_LOGGING and r.get("code") != "RATE_LIMIT_HIT":
                 self._send_message(
                     channel=settings.ZULIP_ERROR_LOG,
                     text=(
@@ -269,7 +269,7 @@ class ZulipClient(ChatClient):
                         f"Error msg: {r['msg']}"
                     ),
                 )
-            if r["code"] == "RATE_LIMIT_HIT" and tries < settings.ZULIP_RETRIES:
+            if r.get("code") == "RATE_LIMIT_HIT" and tries < settings.ZULIP_RETRIES:
                 sleep(
                     settings.SLEEP_UNIT * r["retry-after"] * 1.05
                 )  # add 5 percent to be sure
@@ -287,7 +287,7 @@ class ZulipClient(ChatClient):
                     can_admin_channel_groups=can_admin_channel_groups,
                     tries=tries + 1,
                 )
-            elif r["code"] == "RATE_LIMIT_HIT":
+            elif r.get("code") == "RATE_LIMIT_HIT":
                 logger.error(
                     "Hit Rate Limit twice, giving up.\n"
                     f"msg: {r['msg']}\nretry: {r['retry-after']}"
@@ -414,10 +414,10 @@ class ZulipClient(ChatClient):
                     channel=settings.ZULIP_ERROR_LOG,
                     text=(
                         f"Could not retrieve user {user_id}.\n"
-                        f"Error Code: {r['code']}\nError msg: {r['msg']}"
+                        f"Error Code: {r.get('code')}\nError msg: {r['msg']}"
                     ),
                 )
-            if r["code"] == "RATE_LIMIT_HIT":
+            if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
                 raise ZulipError(r["msg"])
@@ -442,10 +442,10 @@ class ZulipClient(ChatClient):
                     channel=settings.ZULIP_ERROR_LOG,
                     text=(
                         "Could not retrieve user list.\n"
-                        f"Error Code: {r['code']}\nError msg: {r['msg']}"
+                        f"Error Code: {r.get('code')}\nError msg: {r['msg']}"
                     ),
                 )
-            if r["code"] == "RATE_LIMIT_HIT":
+            if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
                 raise ZulipError(r["msg"])
@@ -481,7 +481,7 @@ class ZulipClient(ChatClient):
                 channel=settings.ZULIP_ERROR_LOG,
                 text=(
                     f"Could not update user {user_id}\n"
-                    f"Error Code: {r['code']}\n"
+                    f"Error Code: {r.get('code')}\n"
                     f"Error msg: {r['msg']}\n"
                 ),
             )
@@ -510,14 +510,14 @@ class ZulipClient(ChatClient):
                     channel=settings.ZULIP_ERROR_LOG,
                     text=(
                         f"Could not invite {email}\nError Code: "
-                        f"{r['code']}\nError msg: {r['msg']}"
+                        f"{r.get('code')}\nError msg: {r['msg']}"
                     ),
                 )
-            if r["code"] == "INVITATION_FAILED":
+            if r.get("code") == "INVITATION_FAILED":
                 raise AlreadyInTeamError(r["msg"])
-            elif r["code"] == "BAD_REQUEST":
+            elif r.get("code") == "BAD_REQUEST":
                 raise BadRequestError(r["msg"])
-            elif r["code"] == "RATE_LIMIT_HIT":
+            elif r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
                 raise ZulipError(r["msg"])
