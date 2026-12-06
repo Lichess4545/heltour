@@ -2428,7 +2428,9 @@ class SeasonPlayerAdmin(_BaseAdmin):
     def link_players(self, request, queryset):
         slack_users = chatbackend.get_user_list()
         by_email = {u.email: u.id for u in slack_users}
-        by_lichess_username = {u.lichess_username: u.id for u in slack_users}
+        # linking players by lichess_username.
+        # note that this field is not editable by users of our zulip
+        by_lichess_username = {u.lichess_username.lower(): u.id for u in slack_users}
         linked = 0
         total = queryset.count()
 
