@@ -215,6 +215,7 @@ class RegisterTestCase(TestCase):
         cls.user = User.objects.create_user("Player1", password="test")
         cls.player = get_player("Player1")
 
+
     def test_require_login(self, *args):
         response = self.client.get(season_url("team", "register"))
         self.assertRedirects(

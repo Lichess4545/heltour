@@ -247,7 +247,9 @@ class RegistrationsTestCase(TestCase):
             url=f"{url}?status__exact=pending&season__id__exact={r.season.pk}",
             text="1 pending registrations",
         )
-        sn.assert_called_once_with("mod", self.l, "linktext")
+        sn.assert_called_once_with(
+            "mod", self.l, f"[1 pending registrations]({self.pending_url})"
+        )
 
 
 @patch("heltour.tournament.notify.link", return_value="link", autospec=True)

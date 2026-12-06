@@ -1066,13 +1066,7 @@ class ModRequestTestCase(TestCase):
         self.assertEqual(mr.status, "approved")
         self.assertEqual(mr.status_changed_by, "System")
         self.assertTrue(approved_send.called)
-        with DisconnectSignal(
-            signal=post_save,
-            receiver=mod_request_created,
-            sender=ModRequest,
-            dispatch_uid="heltour.tournament.automod",
-        ):
-            mr.reject()
+        mr.reject()
         self.assertEqual(mr.status, "rejected")
 
 
