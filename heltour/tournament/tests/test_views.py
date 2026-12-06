@@ -207,7 +207,7 @@ class TemplatesRedirectTestCase(TestCase):
         response = self.client.get(season_url("lone", "stats"))
         self.assertTemplateUsed(response, "tournament/lone_stats.html")
 
-@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient())
 class RegisterTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -447,7 +447,7 @@ class RegisterTestCase(TestCase):
         get_user_meta.assert_not_called()
 
 
-@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient())
 @patch("heltour.tournament.lichessapi.watch_games", return_value=None)
 class TvTestCase(TestCase):
     @classmethod
@@ -547,7 +547,7 @@ class TvTestCase(TestCase):
         self.assertContains(response, '"white_rating": 1621')
         self.assertContains(response, '"black_rating": 1684')
 
-@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient)
+@patch("heltour.tournament.chatbackend.notifier", return_value=FakeChatClient())
 class PlayerProfileCase(TestCase):
     @classmethod
     def setUpTestData(cls):
