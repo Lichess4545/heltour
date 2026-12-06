@@ -51,7 +51,12 @@ def _message_user(league, username, text, userid=0):
             logger.error(sys.exc_info())
 
 
-def _message_multiple_users(league, usernames, text, userids=0):
+def _message_multiple_users(
+    league,
+    usernames: list[str],
+    text: str,
+    userids: list[str],
+):
     if league.enable_notifications:
         try:
             multiple_user_message(usernames=usernames, text=text, userids=userids)
@@ -654,7 +659,9 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
                                                              league=league, offset=offset)
     black_setting = PlayerNotificationSetting.get_or_default(player=pairing.black, type=type_,
                                                              league=league, offset=offset)
-    use_mpim = white_setting.enable_slack_mpim and black_setting.enable_slack_mpim and mp_msg
+    use_mpim = bool(
+        white_setting.enable_slack_mpim and black_setting.enable_slack_mpim and mp_msg
+    )
     send_to_white = player is None or player == pairing.white
     send_to_black = player is None or player == pairing.black
 

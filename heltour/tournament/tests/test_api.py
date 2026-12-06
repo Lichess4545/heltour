@@ -195,7 +195,7 @@ class ApiPairingsTestCase(TestCase):
             },
         )
 
-    @patch("heltour.tournament.api._get_active_rounds", autspec=True)
+    @patch("heltour.tournament.api._get_active_rounds", autospec=True)
     @patch("heltour.tournament.api._get_pairings", autospec=True)
     def test_find_pairing_scheduled(self, get_pairings, rounds):
         rounds.return_value = self.r1_query
