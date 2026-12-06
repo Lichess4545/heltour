@@ -351,7 +351,7 @@ class FakeZulipClient(ZulipClient):
             "user": {
                 "user_id": 2,
                 "timezone": "MST",
-                "email": "no@fakeimail",
+                "delivery_email": "no@fakeimail",
                 "full_name": "glbert",
                 "profile_data": {
                     str(self.lichess_custom_field_id): {"value": "blind_gilbert"}
@@ -540,7 +540,7 @@ class ZulipFormatTestCase(SimpleTestCase):
                     real_name="",
                     display_name="lakinwecker",
                     email="lakinwecker@example.com",
-                    tz_offset=0.0,
+                    tz_offset=None,
                     lichess_username="lakin",
                 ),
                 SlackUser(
