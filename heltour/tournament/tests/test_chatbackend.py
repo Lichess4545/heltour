@@ -6,6 +6,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from heltour.tournament.chat_client import SlackGroup, SlackUser
 from heltour.tournament.chatbackend import (
+    ChatBackendError,
     bold,
     cb_create_team_channel,
     channel_message,
@@ -688,7 +689,7 @@ class ZulipTeamChannelTest(TestCase):
         nf().client.add_subscriptions.return_value = {
             "result": "error", "code": "RATE_LIMIT_HIT", "msg": "msg", "retry-after": 0
         }
-        with Shush(), suppress(ZulipRateLimitHit):
+        with Shush(), suppress(ChatBackendError):
             cb_create_team_channel(
                 team=self.t1,
                 channel_name="S0_Team1",
@@ -716,4 +717,36 @@ class ZulipTeamChannelTest(TestCase):
         nf().client.add_subscriptions.assert_has_calls([expected_call, expected_call])
         self.assertEqual(
             nf().client.add_subscriptions.call_count, settings.ZULIP_RETRIES + 1
+        )
+
+    def test_cb_create_team_channel_missing_id(self, nf):
+        nf().client.add_subscriptions.reset_mock()
+        nf().client.add_subscriptions.return_value = {"result": "success"}
+        nf().client.get_stream_id.return_value = {
+            "result": "success",
+            "stream_id": "1337",
+        }
+        with Shush():
+            cb_create_team_channel(
+                team=self.t1,
+                channel_name="S0_Team1",
+                user_ids=["", "1", "2"],
+                topic="Welcome!",
+                intro_message="Welcome to the new season, Team1",
+            )
+        nf().client.add_subscriptions.assert_called_once_with(
+            streams=[{"name": "S0_Team1", "description": "Welcome!"}],
+            principals=[1, 2, settings.ZULIP_LISTENING_BOT, settings.ZULIP_HELTOUR_BOT],
+            invite_only=True,
+            history_public_to_subscribers=False,
+            can_add_subscribers_group={
+                "direct_members": [
+                    1, 2, settings.ZULIP_LISTENING_BOT, settings.ZULIP_HELTOUR_BOT
+                ],
+                "direct_subgroups": [],
+            },
+            can_remove_subscribers_group={"direct_members": [], "direct_subgroups": []},
+            can_administer_channel_group={
+                "direct_members": [], "direct_subgroups": [nf().captains_group_id]
+            },
         )

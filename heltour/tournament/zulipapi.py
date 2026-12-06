@@ -19,7 +19,9 @@ class ZulipClient(ChatClient):
             fetch_event_types=["realm", "custom_profile_fields", "realm_user_groups"]
         )
         if not register["result"] == "success":
-            raise ZulipError(f"ERROR in getting client register: {register['msg']}")
+            raise ZulipBackendError(
+                f"ERROR in getting client register: {register['msg']}"
+            )
         else:
             try:
                 self.max_topic_length = register["max_topic_length"]
@@ -33,7 +35,7 @@ class ZulipClient(ChatClient):
                     "ERROR: Realm response does not contain zulip server setting for "
                     "max lengths of topics/message/stream_name/stream_description"
                 )
-                raise ZulipError("Realm settings missing") from e
+                raise ZulipBackendError("Realm settings missing") from e
             try:
                 self.lichess_custom_field_id = next(
                     x["id"]
@@ -45,12 +47,12 @@ class ZulipClient(ChatClient):
                     "ERROR: Registration response does not contain zulip settings for "
                     "custom profile fields."
                 )
-                raise ZulipError("Custom profile fields settings missing") from e
+                raise ZulipBackendError("Custom profile fields settings missing") from e
             except IndexError as e:
                 logger.error(
                     "ERROR: Custom profile field 'lichess account' does not exist."
                 )
-                raise ZulipError(
+                raise ZulipBackendError(
                     "Custom profile field 'lichess account' missing"
                 ) from e
             try:
@@ -65,12 +67,12 @@ class ZulipClient(ChatClient):
                     "ERROR: Registration response does not contain zulip settings for "
                     "user groups."
                 )
-                raise ZulipError("User group settings missing") from e
+                raise ZulipBackendError("User group settings missing") from e
             except IndexError as e:
                 logger.error(
                     "ERROR: User group 'Captains' [or similar] does not exist."
                 )
-                raise ZulipError("User Group 'Captains' missing") from e
+                raise ZulipBackendError("User Group 'Captains' missing") from e
 
     def _message(
         self,
@@ -108,7 +110,7 @@ class ZulipClient(ChatClient):
                 "content": text,
             }
         else:
-            raise ZulipError(f'Unkown channel_type "{channel_type}"')
+            raise ZulipBackendError(f'Unkown channel_type "{channel_type}"')
         r = self.client.send_message(params)
         if r["result"] != "success":
             if (
@@ -145,7 +147,7 @@ class ZulipClient(ChatClient):
                 )
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         else:
             logger.info(f"Zulip [{channel} > {topic}]: {text}")
 
@@ -180,7 +182,7 @@ class ZulipClient(ChatClient):
             if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         return int(r["stream_id"])
 
     def _invite_to_group(self, channel_name: str, user_ids: list[int]) -> None:
@@ -294,7 +296,7 @@ class ZulipClient(ChatClient):
                 )
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         channel_id = self._get_channel_id(channel_name)
         return SlackGroup(channel_id, channel_name)
 
@@ -376,7 +378,7 @@ class ZulipClient(ChatClient):
     def multiple_user_message(
         self, usernames: list[str], text: str, userids: list[str]
     ) -> None:
-        userids_int = list(map(int, userids))
+        userids_int =[int(u) for u in userids if u]
         userids_int.append(settings.ZULIP_LISTENING_BOT)
         self._send_direct_message(users=userids_int, text=text)
 
@@ -388,7 +390,7 @@ class ZulipClient(ChatClient):
         topic: str,
         intro_message: str,
     ) -> None:
-        user_ids_ext = list(map(int, user_ids))
+        user_ids_ext = [int(u) for u in user_ids if u]
         user_ids_ext.extend([settings.ZULIP_LISTENING_BOT, settings.ZULIP_HELTOUR_BOT])
         channel = self._create_channel(
             channel_name=channel_name,
@@ -420,7 +422,7 @@ class ZulipClient(ChatClient):
             if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         m = r["user"]
         tzseconds = self._get_tz_from_profile(m)
         lichess_account = self._get_lichess_username_from_profile(m)
@@ -448,7 +450,7 @@ class ZulipClient(ChatClient):
             if r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         result = []
         for m in r["members"]:
             tzseconds = self._get_tz_from_profile(m)
@@ -500,7 +502,7 @@ class ZulipClient(ChatClient):
                 config_file=settings.ZULIP_CONFIG_NOBOT, client="ZulipHeltour"
             )
         except ZulipError as e:
-            raise ZulipError(
+            raise ZulipBackendError(
                 f"ERROR connecting human client for user invitations: {e}"
             ) from e
         r = human_client.call_endpoint(url="/invites", method="POST", request=params)
@@ -520,20 +522,24 @@ class ZulipClient(ChatClient):
             elif r.get("code") == "RATE_LIMIT_HIT":
                 raise ZulipRateLimitHit(message=r["msg"], wait=r["retry-after"])
             else:
-                raise ZulipError(r["msg"])
+                raise ZulipBackendError(r["msg"])
         else:
             logger.info(f"Zulip: invited {email} to zulip")
 
 
-class AlreadyInTeamError(ZulipError):
+class AlreadyInTeamError(ChatClient.InvitationFailedError):
     pass
 
 
-class BadRequestError(ZulipError):
+class BadRequestError(ChatClient.ChatBackendError):
     pass
 
 
-class ZulipRateLimitHit(ZulipError):
+class ZulipBackendError(ChatClient.ChatBackendError):
+    pass
+
+
+class ZulipRateLimitHit(ChatClient.ChatBackendError):
     def __init__(self, message, wait, *args):
         self.message = message
         self.wait = wait
