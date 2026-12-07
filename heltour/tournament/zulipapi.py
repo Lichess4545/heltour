@@ -78,7 +78,7 @@ class ZulipClient(ChatClient):
                 logger.error(
                     "ERROR: User group 'Captains' [or similar] does not exist."
                 )
-                raise ZulipBackendError("User Group 'Captains' missing")
+                raise ZulipBackendError("User Group 'Captains4545' missing")
 
     def _message(
         self,
