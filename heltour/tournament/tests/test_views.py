@@ -16,7 +16,6 @@ from heltour.tournament.models import (
     League,
     LonePlayerPairing,
     OauthToken,
-    LonePlayerPairing,
     Player,
     Registration,
     Round,
