@@ -2441,7 +2441,7 @@ class SeasonPlayerAdmin(_BaseAdmin):
             li_username = sp.player.lichess_username
             uid = (
                 by_email.get(sp.player.email)
-                or by_lichess_username.get(li_username)
+                or by_lichess_username.get(li_username.lower())
             )
             if uid:
                 sp.player.link_slack_account(
