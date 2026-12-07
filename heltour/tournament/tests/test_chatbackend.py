@@ -594,7 +594,6 @@ class ZulipFormatTestCase(SimpleTestCase):
 @patch(
     "heltour.tournament.chatbackend.notifier",
     return_value=FakeZulipClient(),
-    
 )
 class ZulipTestRateLimit(SimpleTestCase):
     def test__message_rate_limit(self, nf) -> None:
