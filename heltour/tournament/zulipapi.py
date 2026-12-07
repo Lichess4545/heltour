@@ -371,22 +371,54 @@ class ZulipClient(ChatClient):
     def channel_message(
         self, channel: str, text: str, topic: str = "(no topic)"
     ) -> None:
-        self._send_message(channel=channel, text=text, topic=topic)
+        try:
+            self._send_message(channel=channel, text=text, topic=topic)
+        except self.ChatBackendError as e:
+            logger.error(
+                "Could not send channel message.\n"
+                f"Channel: {channel}>{topic}\n"
+                f"Message: {text}\n"
+                f"Error: {e.exception!s}"
+            )
 
     def send_control_message(self, text: str) -> None:
-        self._message(
-            channel="msg-forward", channel_type="channel", text=text, topic="control"
-        )
+        try:
+            self._message(
+                channel="msg-forward", channel_type="channel", text=text, topic="control"
+            )
+        except self.ChatBackendError as e:
+            logger.error(
+                "Could not send control message.\n"
+                f"Message: {text}\n"
+                f"Error: {e.exception!s}"
+            )
 
     def direct_user_message(self, username: str, text: str, userid: str) -> None:
-        self._send_direct_message(users=[int(userid)], text=text)
+        try:
+            self._send_direct_message(users=[int(userid)], text=text)
+        except self.ChatBackendError as e:
+            logger.error(
+                "Could not send direct message.\n"
+                f"Recipient: {username} ({userid})\n"
+                f"Message: {text}\n"
+                f"Error: {e.exception!s}"
+            )
 
     def multiple_user_message(
         self, usernames: list[str], text: str, userids: list[str]
     ) -> None:
         userids_int =[int(u) for u in userids if u]
         userids_int.append(settings.ZULIP_LISTENING_BOT)
-        self._send_direct_message(users=userids_int, text=text)
+        try:
+            self._send_direct_message(users=userids_int, text=text)
+        except self.ChatBackendError as e:
+            logger.error(
+                "Could not send direct message.\n"
+                f"Recipients: {usernames}\n"
+                f"IDs: {userids}\n"
+                f"Message: {text}\n"
+                f"Error: {e.exception!s}"
+            )
 
     def cb_create_team_channel(
         self,
