@@ -31,7 +31,9 @@ from heltour.tournament.chatbackend import (
 )
 from heltour.tournament.slackapi import SlackClient
 from heltour.tournament.tests.testutils import Shush, createCommonLeagueData, get_team
-from heltour.tournament.zulipapi import ZulipClient, ZulipRateLimitHit
+from heltour.tournament.zulipapi import (
+    ZulipBackendError, ZulipClient, ZulipRateLimitHit
+)
 
 
 @patch(
@@ -749,3 +751,127 @@ class ZulipTeamChannelTest(TestCase):
                 "direct_members": [], "direct_subgroups": [nf().captains_group_id]
             },
         )
+
+
+
+@patch("heltour.tournament.zulipapi.Client", return_value=Mock(), autospec=True)
+class ZulipClientInitTest(TestCase):
+    def test_zulip_init(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_topic_length": 100,
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "custom_profile_fields": [
+                {"id": 5, "name": "something"},
+                {"id": 8, "name": "lichess account"},
+            ],
+            "realm_user_groups": [
+                {"id": 74408, "name": "mods4545"},
+                {"id": 12391, "name": "Captains4545"},
+            ],
+        }
+        test_client = ZulipClient(zulip_env="./data/zuliprc")
+        client.assert_called_once_with(
+            config_file="./data/zuliprc", client="ZulipHeltour"
+        )
+        self.assertEqual(test_client.max_stream_name_length, 1)
+        self.assertEqual(test_client.max_stream_description_length, 10)
+        self.assertEqual(test_client.max_topic_length, 100)
+        self.assertEqual(test_client.max_message_length, 1000)
+        self.assertEqual(test_client.lichess_custom_field_id, 8)
+        self.assertEqual(test_client.captains_group_id, 12391)
+
+    def test_zulip_init_missing_topic_length(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "custom_profile_fields": [
+                {"id": 5, "name": "something"},
+                {"id": 8, "name": "lichess account"},
+            ],
+            "realm_user_groups": [
+                {"id": 74408, "name": "mods4545"},
+                {"id": 12391, "name": "Captains4545"},
+            ],
+        }
+        with Shush(), self.assertRaises(ZulipBackendError) as e:
+            ZulipClient(zulip_env="./data/zuliprc")
+        self.assertEqual(str(e.exception), "Realm settings missing")
+
+    def test_zulip_init_missing_custom_profile(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_topic_length": 100,
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "realm_user_groups": [
+                {"id": 74408, "name": "mods4545"},
+                {"id": 12391, "name": "Captains4545"},
+            ],
+        }
+        with Shush(), self.assertRaises(ZulipBackendError) as e:
+            ZulipClient(zulip_env="./data/zuliprc")
+        self.assertEqual(str(e.exception), "Custom profile fields settings missing")
+
+    def test_zulip_init_lichess_account_field_missing(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_topic_length": 100,
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "custom_profile_fields": [
+                {"id": 5, "name": "something"},
+                {"id": 8, "name": "something else"},
+            ],
+            "realm_user_groups": [
+                {"id": 74408, "name": "mods4545"},
+                {"id": 12391, "name": "Captains4545"},
+            ],
+        }
+        with Shush(), self.assertRaises(ZulipBackendError) as e:
+            ZulipClient(zulip_env="./data/zuliprc")
+        self.assertEqual(
+            str(e.exception), "Custom profile field 'lichess account' missing"
+        )
+
+    def test_zulip_init_missing_user_groups(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_topic_length": 100,
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "custom_profile_fields": [
+                {"id": 5, "name": "something"},
+                {"id": 8, "name": "lichess account"},
+            ],
+        }
+        with Shush(), self.assertRaises(ZulipBackendError) as e:
+            ZulipClient(zulip_env="./data/zuliprc")
+        self.assertEqual(str(e.exception), "User group settings missing")
+
+    def test_zulip_init_missing_captains(self, client):
+        client.return_value.register.return_value = {
+            "result": "success",
+            "max_topic_length": 100,
+            "max_message_length": 1000,
+            "max_stream_name_length": 1,
+            "max_stream_description_length": 10,
+            "custom_profile_fields": [
+                {"id": 5, "name": "something"},
+                {"id": 8, "name": "lichess account"},
+            ],
+            "realm_user_groups": [
+                {"id": 74408, "name": "mods4545"},
+                {"id": 12391, "name": "nocaptains"},
+            ],
+        }
+        with Shush(), self.assertRaises(ZulipBackendError) as e:
+            ZulipClient(zulip_env="./data/zuliprc")
+        self.assertEqual(str(e.exception), "User Group 'Captains4545' missing")
