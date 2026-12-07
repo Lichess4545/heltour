@@ -153,5 +153,7 @@ def invite_user(email: str) -> None:
         return notifier().invite_user(email)
     except ChatClient.InvitationFailedError as exc:
         raise InvitationFailedError from exc
+    except ChatClient.ChatBackendError as exc:
+        raise ChatBackendError from exc
 
 
