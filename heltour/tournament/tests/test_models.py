@@ -1,9 +1,5 @@
 from datetime import datetime, timedelta
-<<<<<<< HEAD
 from unittest.mock import ANY, patch
-=======
-from unittest.mock import patch
->>>>>>> 4608d7ba (fix: in tests, mock all the chat stuff, everywhere (#829))
 
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_save
@@ -41,7 +37,6 @@ from heltour.tournament.models import (
 )
 from heltour.tournament.notify import (
     latereg_saved,
-    mod_request_created,
     registration_saved,
 )
 from heltour.tournament.tests.testutils import (
