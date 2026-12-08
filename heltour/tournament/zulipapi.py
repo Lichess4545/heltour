@@ -378,7 +378,7 @@ class ZulipClient(ChatClient):
                 "Could not send channel message.\n"
                 f"Channel: {channel}>{topic}\n"
                 f"Message: {text}\n"
-                f"Error: {e.exception!s}"
+                f"Error: {e}"
             )
 
     def send_control_message(self, text: str) -> None:
@@ -390,7 +390,7 @@ class ZulipClient(ChatClient):
             logger.error(
                 "Could not send control message.\n"
                 f"Message: {text}\n"
-                f"Error: {e.exception!s}"
+                f"Error: {e}"
             )
 
     def direct_user_message(self, username: str, text: str, userid: str) -> None:
@@ -401,7 +401,7 @@ class ZulipClient(ChatClient):
                 "Could not send direct message.\n"
                 f"Recipient: {username} ({userid})\n"
                 f"Message: {text}\n"
-                f"Error: {e.exception!s}"
+                f"Error: {e}"
             )
 
     def multiple_user_message(
@@ -417,7 +417,7 @@ class ZulipClient(ChatClient):
                 f"Recipients: {usernames}\n"
                 f"IDs: {userids}\n"
                 f"Message: {text}\n"
-                f"Error: {e.exception!s}"
+                f"Error: {e}"
             )
 
     def cb_create_team_channel(

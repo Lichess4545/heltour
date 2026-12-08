@@ -592,6 +592,24 @@ class ZulipFormatTestCase(SimpleTestCase):
             },
         )
 
+    @patch(
+        "heltour.tournament.tests.test_chatbackend.FakeZulipClient._message",
+        side_effect=ZulipBackendError("Fake Error"),
+        autospec=True,
+    )
+    def test_send_message_error(self, nf, _m):
+        # try that message sending functions catch an error returned by _message
+        with Shush():
+            channel_message(channel="#somechannel", text="test message")
+            send_control_message(text="control message")
+            direct_user_message(username="glbert", text="direct message", userid="5")
+            multiple_user_message(
+                usernames=["glbert", "lakin"],
+                text="multiple user message",
+                userids=["5", "1"],
+            )
+        self.assertEqual(_m.call_count, 4)
+
 
 @patch(
     "heltour.tournament.chatbackend.notifier",
