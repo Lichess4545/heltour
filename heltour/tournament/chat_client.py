@@ -1,5 +1,19 @@
 from collections import namedtuple
 
+SlackUser = namedtuple(
+    "SlackUser",
+    [
+        "id",
+        "name_deprecated",
+        "real_name",
+        "display_name",
+        "email",
+        "tz_offset",
+        "lichess_username",
+    ],
+)
+SlackGroup = namedtuple("SlackGroup", ["id", "name"])
+
 
 class ChatClient:
     class ChatBackendError(Exception):
@@ -23,7 +37,7 @@ class ChatClient:
     def chatbackend(self) -> str:
         raise NotImplementedError
 
-    def chatbackend_render(self) -> str:
+    def chatbackend_render(self) -> bool:
         raise NotImplementedError
 
     def chatbackend_url(self) -> str:
@@ -78,10 +92,13 @@ class ChatClient:
     ) -> None:
         raise NotImplementedError
 
-    def get_user(self, user_id: str) -> namedtuple:
+    def get_user(self, user_id: str) -> SlackUser:
         raise NotImplementedError
 
-    def get_user_list(self) -> list[namedtuple]:
+    def get_user_list(self) -> list[SlackUser]:
+        raise NotImplementedError
+
+    def set_user(self, user_id: str, lichess_username: str) -> None:
         raise NotImplementedError
 
     def invite_user(self, email: str) -> None:
