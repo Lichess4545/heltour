@@ -172,7 +172,6 @@ class RegistrationsTestCase(TestCase):
             dispatch_uid="heltour.tournament.notify",
         ):
             cls.reg = create_reg(season=cls.s, name=cls.player_str)
-
         cls.url_review = abs_url(
             reverse("admin:review_registration", args=[cls.reg.pk])
         )
