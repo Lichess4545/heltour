@@ -276,7 +276,6 @@ def notify_mods_teams_created(league, username: str, time: str, **kwargs):
 def notify_mods_team_creation_failed(
         league, username: str, time: str, **kwargs
 ):
-    print("in here")
     message = f"ERROR: Team creation requested by {username} failed after {time}."
     _send_notification("mod", league, message)
 
