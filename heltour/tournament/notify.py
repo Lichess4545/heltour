@@ -264,6 +264,22 @@ def notify_mods_round_start_done(round_, **kwargs):
     _send_notification('mod', round_.season.league, message)
 
 
+@receiver(signals.notify_mods_teams_created, dispatch_uid="heltour.tournament.notify")
+def notify_mods_teams_created(league, username: str, time: str, **kwargs):
+    message = f"Teams created as requested by {username}. Task ran for {time}."
+    _send_notification("mod", league, message)
+
+
+@receiver(
+    signals.notify_mods_team_creation_failed, dispatch_uid="heltour.tournament.notify"
+)
+def notify_mods_team_creation_failed(
+        league, username: str, time: str, **kwargs
+):
+    message = f"ERROR: Team creation requested by {username} failed after {time}."
+    _send_notification("mod", league, message)
+
+
 @receiver(signals.pairings_generated, dispatch_uid='heltour.tournament.notify')
 def pairings_generated(round_, **kwargs):
     league = round_.season.league

@@ -486,7 +486,8 @@ class MoveLateRegForm(forms.Form):
 
 class CreateTeamsForm(forms.Form):
     count = forms.IntegerField(min_value=1,
-                               initial=20,
+                               max_value=20,
+                               initial=1,
                                label="Count",
                                help_text='Number of iterations to run the algorithm looking '
                                          'for the "happiest" league')

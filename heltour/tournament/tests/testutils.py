@@ -74,7 +74,9 @@ def get_team(team_name: str) -> Team:
     return Team.objects.get(name=team_name)
 
 
-def createCommonLeagueData(round_count: int = 3, team_count: int = 4) -> None:
+def createCommonLeagueData(
+    round_count: int = 3, team_count: int = 4, create_player_profiles: bool = False
+) -> None:
     board_count = 2
 
     league = League.objects.create(name='Team League', tag=league_tag('team'),
@@ -90,10 +92,16 @@ def createCommonLeagueData(round_count: int = 3, team_count: int = 4) -> None:
 
     player_num = 1
     for n in range(1, team_count + 1):
-        team = Team.objects.create(season=season, number=n, name='Team %s' % n)
+        team = Team.objects.create(season=season, number=n, name=f"Team {n}")
         TeamScore.objects.create(team=team)
         for b in range(1, board_count + 1):
-            player = Player.objects.create(lichess_username='Player%d' % player_num)
+            player = Player.objects.create(
+                lichess_username=f"Player{player_num}",
+                profile={
+                    "id": f"Player{player_num}",
+                    "perfs": {"classical": {"games": 25, "rating": player_num*100}},
+                } if create_player_profiles else None,
+            )
             sp = SeasonPlayer.objects.create(season=season2, player=player)
             LonePlayerScore.objects.create(season_player=sp)
             player_num += 1

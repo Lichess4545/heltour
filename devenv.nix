@@ -77,7 +77,7 @@ in
       after = servicesFirst;
     };
     celery = {
-      exec = "exec celery --app heltour worker --loglevel INFO";
+      exec = "exec celery --app heltour worker -P threads --loglevel INFO";
       after = servicesFirst;
     };
   };
