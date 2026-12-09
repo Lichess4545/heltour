@@ -1115,7 +1115,6 @@ def do_create_team_channel(sender, team_ids, **kwargs):
 
 
 @app.task(soft_time_limit=3600)
-@transaction.atomic
 def create_teams(season_id: int, balance: float, count: int, user_id: int):
     def insert_teams(teams):
         for team_number, team in enumerate(teams, 1):
@@ -1142,23 +1141,23 @@ def create_teams(season_id: int, balance: float, count: int, user_id: int):
     requester = User.objects.get(pk=user_id)
     notification_league = Season.objects.get(pk=season_id).league
     try:
-        season = Season.objects.select_for_update(
-            no_key=True, nowait=True
-        ).get(pk=season_id)
+        with transaction.atomic():
+            season = Season.objects.select_for_update(
+                no_key=True, nowait=True
+            ).get(pk=season_id)
     except DatabaseError:
         logger.info("Tried to start create_teams several times.")
-        end_time = timezone.now()
         signals.notify_mods_team_creation_failed.send(
             sender=create_teams,
             league=notification_league,
             username=requester.username,
-            time=str(end_time - start_time),
+            time=str(timezone.now() - start_time),
         )
         return
     player_data = [p for p in season.export_players() if p["date_created"]]
     league = teamgen.get_best_league(player_data, season.boards, balance, count)
 
-    with reversion.create_revision(requester):
+    with reversion.create_revision():
         reversion.set_user(user=requester)
         reversion.set_comment("Create teams")
         Team.objects.filter(season=season).delete()
@@ -1166,12 +1165,11 @@ def create_teams(season_id: int, balance: float, count: int, user_id: int):
         Alternate.objects.filter(season_player__season=season).delete()
         insert_alternates(league["alts_split"])
 
-    end_time = timezone.now()
     signals.notify_mods_teams_created.send(
         sender=create_teams,
         league=notification_league,
         username=requester.username,
-        time=str(end_time - start_time),
+        time=str(timezone.now() - start_time),
     )
 
 

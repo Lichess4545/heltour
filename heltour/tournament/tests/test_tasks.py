@@ -819,3 +819,6 @@ class TestTeamCreationTask(TransactionTestCase):
         self.assertEqual(Team.objects.all().count(), 8)
         self.assertEqual(TeamMember.objects.all().count(), 16)
         self.assertEqual(Alternate.objects.all().count(), 4)
+        revisions = Version.objects.get_for_model(Team)
+        self.assertEqual(revisions.count(), 8)
+        self.assertEqual(revisions[0].revision.user, self.user)
