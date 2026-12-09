@@ -24,13 +24,18 @@ def _clean(secret: str) -> str:
     return re.sub(r"(li[opu]_)([A-Za-z0-9]+)", r"\1***", secret)
 
 
-def _trunc_and_clean(postdata: dict) -> dict:
-    output = {}
-    for key, value in postdata.items():
-        # censoring tokens
-        cleanvalue = _clean(str(value))
-        output[key] = cleanvalue if len(cleanvalue) <= 30 else f"{cleanvalue[:27]}..."
-    return output
+def _trunc(secret: str, length: int=30) -> str:
+    if len(secret) <= length:
+        return secret
+    if length <= 3:
+        return "..."
+    return f"{secret[:(length-3)]}..."
+
+
+def _trunc_and_clean_post_data(post_data: dict | str) -> dict | str:
+    if isinstance(post_data, str):
+        return _trunc(_clean(post_data))
+    return {k: _trunc(_clean(str(v))) for k, v in post_data.items()}
 
 
 def _get_lichess_api_token():
@@ -55,7 +60,7 @@ def _do_lichess_api_call(
 
     logger.info(f"API call: {method} {url}")
     if post_data:
-        logger.info(f"POST data: {_trunc_and_clean(post_data)}")
+        logger.info(f"POST data: {_trunc_and_clean_post_data(post_data)}")
 
     try:
         headers = {
