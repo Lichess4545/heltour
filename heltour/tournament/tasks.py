@@ -13,15 +13,18 @@ from typing import Dict, List
 
 import reversion
 
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import DatabaseError, transaction
 from django.db.models import Q, QuerySet
 from django.db.models.signals import post_save
+from django.db.utils import InternalError, OperationalError
 from django.dispatch.dispatcher import receiver
 from django.urls import reverse
 from django.utils import timezone
 from django_stubs_ext import ValuesQuerySet
 from more_itertools import divide, first
+from psycopg2.errors import InFailedSqlTransaction, LockNotAvailable
 
 from heltour import settings
 from heltour.celery import app
@@ -1113,7 +1116,7 @@ def do_create_team_channel(sender, team_ids, **kwargs):
 
 @app.task(soft_time_limit=3600)
 @transaction.atomic
-def create_teams(season_id, balance, count, user):
+def create_teams(season_id: int, balance: float, count: int, user_id: int):
     def insert_teams(teams):
         for team_number, team in enumerate(teams, 1):
             team_instance = Team.objects.create(
@@ -1134,26 +1137,49 @@ def create_teams(season_id, balance, count, user):
                 Alternate.objects.create(
                     season_player=season_player, board_number=board_number
                 )
+
+    start_time = timezone.now()
+    requester = User.objects.get(pk=user_id)
+    notification_league = Season.objects.get(pk=season_id).league
     try:
-        season = Season.objects.select_for_update(nowait=True).get(pk=season_id)
+        season = Season.objects.select_for_update(
+            no_key=True, nowait=True
+        ).get(pk=season_id)
     except DatabaseError:
         logger.info("Tried to start create_teams several times.")
+        end_time = timezone.now()
+        signals.notify_mods_team_creation_failed.send(
+            sender=create_teams,
+            league=notification_league,
+            username=requester.username,
+            time=str(end_time - start_time),
+        )
         return
     player_data = [p for p in season.export_players() if p["date_created"]]
     league = teamgen.get_best_league(player_data, season.boards, balance, count)
 
-    with reversion.create_revision():
-        reversion.set_user(user)
+    with reversion.create_revision(requester):
+        reversion.set_user(user=requester)
         reversion.set_comment("Create teams")
         Team.objects.filter(season=season).delete()
         insert_teams(league["teams"])
         Alternate.objects.filter(season_player__season=season).delete()
         insert_alternates(league["alts_split"])
 
+    end_time = timezone.now()
+    signals.notify_mods_teams_created.send(
+        sender=create_teams,
+        league=notification_league,
+        username=requester.username,
+        time=str(end_time - start_time),
+    )
+
 
 @receiver(signals.do_create_teams, dispatch_uid="heltour.tournament.tasks")
-def do_create_teams(sender, season_id, balance, count, user, **kwargs):
-    create_teams.apply_async(args=[season_id, balance, count, user], countdown=1)
+def do_create_teams(sender, season_id, balance, count, user_id, **kwargs):
+    transaction.on_commit(
+        lambda: create_teams.delay(season_id, balance, count, user_id)
+    )
 
 
 @app.task()

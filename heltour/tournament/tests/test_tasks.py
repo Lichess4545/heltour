@@ -1,21 +1,21 @@
 import threading
-import time
 from datetime import timedelta
 from unittest.mock import ANY, call, patch
 
 import responses
+from django.contrib.auth.models import User
 from django.db import DatabaseError, connection
 from django.test import (
     TestCase,
     TransactionTestCase,
-    override_settings,
     skipUnlessDBFeature,
 )
 from django.utils import timezone
+from reversion.models import Version
 
-from heltour.tournament.chatbackend import ChatBackendError, SlackGroup
 from heltour.tournament.lichessapi import ApiClientError
 from heltour.tournament.models import (
+    Alternate,
     Broadcast,
     BroadcastRound,
     League,
@@ -26,6 +26,7 @@ from heltour.tournament.models import (
     Season,
     SeasonPlayer,
     Team,
+    TeamMember,
     TeamPairing,
     TeamPlayerPairing,
 )
@@ -48,6 +49,7 @@ from heltour.tournament.tasks import (
     update_tv_state,
 )
 from heltour.tournament.tests.testutils import (
+    FakeChatClient,
     Shush,
     create_reg,
     createCommonLeagueData,
@@ -733,15 +735,26 @@ class TestStoreAccountEmail(TestCase):
 # the following test is ~~shamelessly stolen from~~ partially inspired by
 # https://github.com/django/django/blob/360ccd4bd89d8c2404d5d29bdc71a4a465c7e740/tests/select_for_update/tests.py
 # and adapted for our own purposes.
-@patch("heltour.tournament.tasks.MAX_GAMES_LICHESS_BROADCAST", 2)
 class TestTeamCreationTask(TransactionTestCase):
-    @classmethod
     def setUp(self):
-        createCommonLeagueData()
+        createCommonLeagueData(create_player_profiles=True, team_count=10)
         self.s = get_season("team")
+        counter = 0
+        for p in Player.objects.all():
+            with patch(
+                "heltour.tournament.chatbackend.notifier", return_value=FakeChatClient()
+            ):
+                reg = create_reg(season=self.s, name=p.lichess_username)
+            SeasonPlayer.objects.create(season=self.s, player=p, registration=reg)
+            p.slack_user_id = str(counter)
+            counter =+ 1
+            p.save()
+        self.s.is_active = True
+        self.s.save()
         # We need another database connection in transaction to test that one
         # connection issuing a SELECT ... FOR UPDATE will block.
         self.new_connection = connection.copy()
+        self.user, _ = User.objects.get_or_create(username="glbert")
 
     def tearDown(self):
         try:
@@ -757,7 +770,7 @@ class TestTeamCreationTask(TransactionTestCase):
         self.cursor = self.new_connection.cursor()
         sql = "SELECT * FROM %(db_table)s %(for_update)s;" % {
             "db_table": Season._meta.db_table,
-            "for_update": self.new_connection.ops.for_update_sql(),
+            "for_update": self.new_connection.ops.for_update_sql(nowait=True, no_key=True),
         }
         self.cursor.execute(sql, ())
         self.cursor.fetchone()
@@ -770,24 +783,39 @@ class TestTeamCreationTask(TransactionTestCase):
 
     def run_create_teams(self):
         try:
-            create_teams(self.s.pk, 1, 1, "testuser")
+            create_teams(self.s.pk, 1, 1, self.user.pk)
         finally:
             connection.close()
 
     @skipUnlessDBFeature("has_select_for_update")
     @skipUnlessDBFeature("supports_transactions")
+    @patch("heltour.tournament.signals.notify_mods_team_creation_failed.send")
     @patch("heltour.tournament.tasks.logger.info")
-    def test_create_teams_blocked(self, loggerinfo):
+    def test_create_teams_blocked(self, loggerinfo, sg, *args):
         # first, let's start the transaction in our thread.
         self.start_blocking_transaction()
-        thread = threading.Thread(target=self.run_create_teams)
-        thread.start()
-        # short sleep to make sure there's time to encounter the block
-        time.sleep(.1)
-        thread.join()
-        # while we're at it, let's check that we can still get season objects without select_for_update:
+        with Shush():
+            thread = threading.Thread(target=self.run_create_teams)
+            thread.start()
+            thread.join()
+        # check that we can still get season objects without select_for_update:
         self.assertEqual(Season.objects.filter(tag="teamseason").count(), 1)
         self.end_blocking_transaction()
         loggerinfo.assert_called_once_with(
             "Tried to start create_teams several times."
         )
+        sg.assert_called_once_with(
+            sender=ANY, league=self.s.league, username=self.user.username, time=ANY
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    @skipUnlessDBFeature("supports_transactions")
+    @patch("heltour.tournament.signals.notify_mods_teams_created.send")
+    def test_create_teams(self, sg, *args):
+        create_teams(self.s.pk, .75, 1, self.user.pk)
+        sg.assert_called_once_with(
+            sender=ANY, league=self.s.league, username=self.user.username, time=ANY
+        )
+        self.assertEqual(Team.objects.all().count(), 8)
+        self.assertEqual(TeamMember.objects.all().count(), 16)
+        self.assertEqual(Alternate.objects.all().count(), 4)

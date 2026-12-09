@@ -1059,11 +1059,17 @@ class SeasonAdmin(_BaseAdmin):
     @transaction.atomic
     def create_teams_view(self, request, object_id):
         try:
-            season = get_object_or_404(Season.objects.select_for_update(nowait=True), pk=object_id)
+            season = get_object_or_404(
+                Season.objects.select_for_update(no_key=True, nowait=True), pk=object_id
+            )
         except DatabaseError:
-            self.message_user(request, 'Teams are currently already being created.', messages.ERROR)
-            return
-        season_started = Round.objects.filter(season=season, publish_pairings=True).exists()
+            self.message_user(
+                request, 'Teams are currently already being created.', messages.ERROR
+            )
+            return redirect("admin:creating_teams", object_id)
+        season_started = Round.objects.filter(
+            season=season, publish_pairings=True
+        ).exists()
         if season_started:
             return HttpResponse(status=400)
         team_count = Team.objects.filter(season=season).count()
@@ -1075,7 +1081,7 @@ class SeasonAdmin(_BaseAdmin):
                     season_id=season.pk,
                     balance=form.cleaned_data["balance"],
                     count=form.cleaned_data["count"],
-                    user=request.user,
+                    user_id=request.user.pk,
                 )
                 return redirect("admin:creating_teams", object_id)
 
