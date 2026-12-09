@@ -1145,6 +1145,15 @@ def create_teams(season_id: int, balance: float, count: int, user_id: int):
             season = Season.objects.select_for_update(
                 no_key=True, nowait=True
             ).get(pk=season_id)
+            player_data = [p for p in season.export_players() if p["date_created"]]
+            league = teamgen.get_best_league(player_data, season.boards, balance, count)
+            with reversion.create_revision():
+                reversion.set_user(user=requester)
+                reversion.set_comment("Create teams")
+                Team.objects.filter(season=season).delete()
+                insert_teams(league["teams"])
+                Alternate.objects.filter(season_player__season=season).delete()
+                insert_alternates(league["alts_split"])
     except DatabaseError:
         logger.info("Tried to start create_teams several times.")
         signals.notify_mods_team_creation_failed.send(
@@ -1154,17 +1163,6 @@ def create_teams(season_id: int, balance: float, count: int, user_id: int):
             time=str(timezone.now() - start_time),
         )
         return
-    player_data = [p for p in season.export_players() if p["date_created"]]
-    league = teamgen.get_best_league(player_data, season.boards, balance, count)
-
-    with reversion.create_revision():
-        reversion.set_user(user=requester)
-        reversion.set_comment("Create teams")
-        Team.objects.filter(season=season).delete()
-        insert_teams(league["teams"])
-        Alternate.objects.filter(season_player__season=season).delete()
-        insert_alternates(league["alts_split"])
-
     signals.notify_mods_teams_created.send(
         sender=create_teams,
         league=notification_league,
