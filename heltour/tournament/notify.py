@@ -283,7 +283,10 @@ def notify_mods_team_creation_failed(
 @receiver(signals.notify_mods_availability_changed, dispatch_uid="heltour.tournament.notify")
 def notify_mods_availability_changed(round_, player, available, **kwargs):
     availability = "available" if available else "NOT available"
-    message = f"Player {player} changed to {availability} for {round_}, unpublished pairings already exist."
+    message = (
+        f"Player {userlink_silent(_slack_user(player))} changed to "
+        f"{availability} for {round_}, unpublished pairings already exist."
+    )
     _send_notification("mod", round_.season.league, message)
 
 

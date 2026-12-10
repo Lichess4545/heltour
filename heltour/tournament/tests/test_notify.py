@@ -59,6 +59,7 @@ from heltour.tournament.notify import (
 )
 from heltour.tournament.tests.testutils import (
     DisconnectSignal,
+    FakeChatClient,
     Shush,
     create_reg,
     createCommonLeagueData,
@@ -1016,6 +1017,11 @@ class PairingNotificationsTestCase(TestCase):
         self.assertEqual(pn.call_args.kwargs["pairing"], self.lp1)
 
 
+@patch(
+    "heltour.tournament.chatbackend.notifier",
+    return_value=FakeChatClient(),
+    autospec=True,
+)
 class AvailabilityModNotificationTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -1030,7 +1036,7 @@ class AvailabilityModNotificationTestCase(TestCase):
         )
 
     @patch("heltour.tournament.notify._send_notification")
-    def test_notify_availability_change_team(self, mn):
+    def test_notify_availability_change_team(self, mn, *args):
         tr1 = get_round("team", round_number=1)
         t1 = get_team("Team 1")
         t2 = get_team("Team 2")
@@ -1051,7 +1057,7 @@ class AvailabilityModNotificationTestCase(TestCase):
         mn.assert_not_called()
 
     @patch("heltour.tournament.notify._send_notification")
-    def test_notify_availability_change_lw_no_pairings(self, mn):
+    def test_notify_availability_change_lw_no_pairings(self, mn, *args):
         PlayerAvailability.objects.create(
             player=self.p1, round=self.lr1, is_available=False
         )
@@ -1059,7 +1065,7 @@ class AvailabilityModNotificationTestCase(TestCase):
         mn.assert_not_called()
 
     @patch("heltour.tournament.notify._send_notification")
-    def test_notify_availability_change_lw_pairings_published(self, mn):
+    def test_notify_availability_change_lw_pairings_published(self, mn, *args):
         LonePlayerPairing.objects.create(
             white=self.p1,
             black=self.p2,
@@ -1077,7 +1083,7 @@ class AvailabilityModNotificationTestCase(TestCase):
         mn.assert_not_called()
 
     @patch("heltour.tournament.notify._send_notification", autospec=True)
-    def test_notify_availability_change_lw(self, mn):
+    def test_notify_availability_change_lw(self, mn, *args):
         LonePlayerPairing.objects.create(
             white=self.p1,
             black=self.p2,
@@ -1092,7 +1098,10 @@ class AvailabilityModNotificationTestCase(TestCase):
         mn.assert_called_once_with(
             "mod",
             self.lw,
-            "Player Player1 changed to NOT available for Test Season - Round 1, unpublished pairings already exist.",
+            (
+                "Player @player1 changed to NOT available for Test Season - Round 1, "
+                "unpublished pairings already exist."
+            ),
         )
         mn.reset_mock()
         pa.is_available = True
@@ -1101,5 +1110,8 @@ class AvailabilityModNotificationTestCase(TestCase):
         mn.assert_called_once_with(
             "mod",
             self.lw,
-            "Player Player1 changed to available for Test Season - Round 1, unpublished pairings already exist.",
+            (
+                "Player @player1 changed to available for Test Season - Round 1, "
+                "unpublished pairings already exist."
+            ),
         )
