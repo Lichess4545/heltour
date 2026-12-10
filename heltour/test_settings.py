@@ -11,3 +11,5 @@ MIDDLEWARE = [m for m in MIDDLEWARE if "debug_toolbar" not in m]
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+SLEEP_UNIT = 0
