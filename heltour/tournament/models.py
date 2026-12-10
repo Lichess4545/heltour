@@ -3,6 +3,7 @@ import logging
 import re
 from collections import defaultdict, namedtuple
 from datetime import datetime, timedelta
+from functools import partial
 
 import reversion
 from ckeditor_uploader.fields import RichTextUploadingField
@@ -2250,23 +2251,28 @@ class PlayerAvailability(_BaseModel):
         self.initial_is_available = self.is_available
 
     def save(self, *args, **kwargs):
-        if (
-            (self.pk is None or self.initial_is_available != self.is_available)
-            # availability was actually changed or created
-            and not self.round.season.league.is_team_league()
+        was_available = True if self._state.adding else self.initial_is_available
+        changed = was_available != self.is_available
+        send_mod_notification = (
+            changed
+            # availability was actually changed (or created as false)
+            and not self.round.is_team_league()
             # it is not a team league (alt-system means notification is useless)
             and not self.round.publish_pairings
-            and PlayerPairing.objects.filter(loneplayerpairing__round=self.round)
+            and LonePlayerPairing.objects.filter(round=self.round).exists()
             ## there are *unpublished* pairings, so notify mods
-        ):
-            signals.notify_mods_availability_changed.send(
-                sender=self.__class__,
-                round_=self.round,
-                player=self.player,
-                available=self.is_available,
-            )
-        self.initial_is_available = self.is_available
+        )
         super(PlayerAvailability, self).save(*args, **kwargs)
+        self.initial_is_available = self.is_available
+        if send_mod_notification:
+            transaction.on_commit(
+                lambda: signals.notify_mods_availability_changed.send(
+                    sender=self.__class__,
+                    round_=self.round,
+                    player=self.player,
+                    available=self.is_available,
+                )
+            )
 
     def __str__(self):
         return "%s" % self.player
