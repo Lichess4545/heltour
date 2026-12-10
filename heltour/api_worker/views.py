@@ -88,7 +88,7 @@ def _do_lichess_api_call(
             # Success
             logger.info('API success')
             cache.set(redis_key, r.text, timeout=60)
-            time.sleep(settings.SLEEP_UNIT)
+            time.sleep(settings.SLEEP_UNIT*2)
             return
 
         logger.warning('API status code %s: %s' % (r.status_code, r.text))
