@@ -1107,6 +1107,7 @@ class AvailabilityModNotificationTestCase(TestCase):
 
     @patch("heltour.tournament.notify._send_notification", autospec=True)
     def test_notify_availability_change_lw(self, mn, *args):
+        url = abs_url(reverse("admin:review_pairings", args=[self.lr1.pk]))
         LonePlayerPairing.objects.create(
             white=self.p1,
             black=self.p2,
@@ -1123,8 +1124,8 @@ class AvailabilityModNotificationTestCase(TestCase):
             "mod",
             self.lw,
             (
-                "Player @player1 changed to NOT available for Test Season - Round 1, "
-                "unpublished pairings already exist."
+                "Player @player1 changed to NOT available for Round 1, "
+                f"unpublished pairings already exist. [Review]({url})"
             ),
         )
         mn.reset_mock()
@@ -1136,7 +1137,7 @@ class AvailabilityModNotificationTestCase(TestCase):
             "mod",
             self.lw,
             (
-                "Player @player1 changed to available for Test Season - Round 1, "
-                "unpublished pairings already exist."
+                "Player @player1 changed to available for Round 1, "
+                f"unpublished pairings already exist. [Review]({url})"
             ),
         )

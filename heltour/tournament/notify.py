@@ -286,9 +286,11 @@ def notify_mods_team_creation_failed(
 def notify_mods_availability_changed(round_, player, available, **kwargs):
     availability = "available" if available else "NOT available"
     league = round_.season.league
+    review_url = abs_url(reverse('admin:review_pairings', args=[round_.pk]))
     message = (
         f"Player {userlink_silent(_slack_user(player))} changed to "
-        f"{availability} for {round_}, unpublished pairings already exist."
+        f"{availability} for Round {round_.number}, unpublished pairings already exist."
+        f' {link(url=review_url, text="Review")}'
     )
     if league.get_leaguesetting().notify_for_latereg_and_withdraw:
         _send_notification("mod", league, message)
