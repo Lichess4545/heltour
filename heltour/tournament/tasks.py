@@ -9,7 +9,7 @@ import time
 import traceback
 import urllib.parse
 from datetime import datetime, timedelta
-from typing import Dict, List
+from typing import Dict
 
 import reversion
 
@@ -1061,7 +1061,7 @@ def do_store_account_email(oauth_token_id: int, **kwargs) -> None:
 
 
 @app.task()
-def create_team_channel(team_ids: List[int]) -> None:
+def create_team_channel(team_ids: list[int]) -> None:
     intro_message = textwrap.dedent("""
             Welcome! This is your private team channel. Feel free to chat, study, discuss strategy, or whatever you like!
             You need to pick a team captain and a team name by {season_start}.
@@ -1072,7 +1072,6 @@ def create_team_channel(team_ids: List[int]) -> None:
             - {pairings_url}
             - {calendar_url}""")
 
-    # note: the order_by("pk") below is necessary to make the order reproducible so tests do not randomly fail
     for team in (
         Team.objects.filter(id__in=team_ids)
         .order_by("pk")
