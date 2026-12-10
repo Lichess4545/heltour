@@ -1023,6 +1023,9 @@ class PairingNotificationsTestCase(TestCase):
     autospec=True,
 )
 class AvailabilityModNotificationTestCase(TestCase):
+# note: we have to use the captureOnCommitCallbacks context manager for these tests,
+# otherwise the transaction.on_commit in PlayerAvailability.save is never triggered,
+# since TestCases are wrapped in a commit that is rolled back at the end.
     @classmethod
     def setUpTestData(cls):
         createCommonLeagueData()
@@ -1052,15 +1055,19 @@ class AvailabilityModNotificationTestCase(TestCase):
             white_confirmed=False,
             black_confirmed=False,
         )
-        PlayerAvailability.objects.create(player=self.p1, round=tr1, is_available=False)
+        with self.captureOnCommitCallbacks(execute=True):
+            PlayerAvailability.objects.create(
+                player=self.p1, round=tr1, is_available=False
+            )
         # notification not called because it is a team league
         mn.assert_not_called()
 
     @patch("heltour.tournament.notify._send_notification")
     def test_notify_availability_change_lw_no_pairings(self, mn, *args):
-        PlayerAvailability.objects.create(
-            player=self.p1, round=self.lr1, is_available=False
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            PlayerAvailability.objects.create(
+                player=self.p1, round=self.lr1, is_available=False
+            )
         # notification not called because there are not pairings
         mn.assert_not_called()
 
@@ -1074,12 +1081,28 @@ class AvailabilityModNotificationTestCase(TestCase):
             scheduled_time=timezone.now(),
         )
         self.lr1.publish_pairings = True
-        with Shush():
-            self.lr1.save()
-        PlayerAvailability.objects.create(
-            player=self.p1, round=self.lr1, is_available=False
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            PlayerAvailability.objects.create(
+                player=self.p1, round=self.lr1, is_available=False
+            )
         # notification not called because pairings are published
+        mn.assert_not_called()
+
+    @patch("heltour.tournament.notify._send_notification", autospec=True)
+    def test_notify_availability_creation_lw(self, mn, *args):
+        LonePlayerPairing.objects.create(
+            white=self.p1,
+            black=self.p2,
+            round=self.lr1,
+            pairing_order=1,
+            scheduled_time=timezone.now(),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            PlayerAvailability.objects.create(
+                player=self.p1, round=self.lr1, is_available=True
+            )
+        # unpublished pairings exist,
+        # but creating with is_available=True does not change anything
         mn.assert_not_called()
 
     @patch("heltour.tournament.notify._send_notification", autospec=True)
@@ -1091,9 +1114,10 @@ class AvailabilityModNotificationTestCase(TestCase):
             pairing_order=1,
             scheduled_time=timezone.now(),
         )
-        pa = PlayerAvailability.objects.create(
-            player=self.p1, round=self.lr1, is_available=False
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            pa = PlayerAvailability.objects.create(
+                player=self.p1, round=self.lr1, is_available=False
+            )
         # unpublished pairings exist, notify called on creation
         mn.assert_called_once_with(
             "mod",
@@ -1104,8 +1128,9 @@ class AvailabilityModNotificationTestCase(TestCase):
             ),
         )
         mn.reset_mock()
-        pa.is_available = True
-        pa.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            pa.is_available = True
+            pa.save()
         # unpublished pairings exist, notify called on edit
         mn.assert_called_once_with(
             "mod",
