@@ -26,6 +26,9 @@ from heltour.tournament.models import (
 )
 
 
+NOSHOW_AUTO_APPROVE_RESCHEDULE_COOLDOWN = timedelta(hours=12)
+NOSHOW_CLAIM_GRACE_PERIOD = timedelta(minutes=21)
+
 @receiver(post_save, sender=ModRequest, dispatch_uid='heltour.tournament.automod')
 def mod_request_saved(instance, created, **kwargs):
     if created:
@@ -248,8 +251,11 @@ def claim_win_noshow_created(instance, **kwargs):
     if (
         p.get_player_presence(instance.requester).online_for_game
         and not p.get_player_presence(opponent).online_for_game
-        and timezone.now() > p.scheduled_time + timedelta(minutes=21)
-        and p.date_modified < timezone.now() - timedelta(hours=12) # the pairing has to have been unchanged for 12 (?) hours to auto-approve
+        and timezone.now() > p.scheduled_time + NOSHOW_CLAIM_GRACE_PERIOD
+        and (
+            p.date_scheduled_time_changed is None
+            or timezone.now() > p.date_scheduled_time_changed + NOSHOW_AUTO_APPROVE_RESCHEDULE_COOLDOWN
+        )
     ):
         instance.approve(
             response='You\'ve been given a win by forfeit. It is still possible to reschedule and play the game if you want to.')

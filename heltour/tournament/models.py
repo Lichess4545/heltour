@@ -1617,6 +1617,7 @@ class PlayerPairing(_BaseModel):
     
     #We do not want to mark players as unresponsive if their opponents got assigned after round start
     date_player_changed = models.DateTimeField(blank=True, null=True)
+    date_scheduled_time_changed = models.DateTimeField(blank=True, null=True)
 
     tv_state = models.CharField(max_length=31, default='default', choices=TV_STATE_OPTIONS)
 
@@ -1774,6 +1775,7 @@ class PlayerPairing(_BaseModel):
         if scheduled_time_changed:
             self.white_confirmed = False
             self.black_confirmed = False
+            self.date_scheduled_time_changed = timezone.now()
 
         super(PlayerPairing, self).save(*args, **kwargs)
 
