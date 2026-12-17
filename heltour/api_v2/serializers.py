@@ -1,3 +1,4 @@
+from base64 import b64decode, urlsafe_b64encode
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, TypeVar
@@ -6,7 +7,13 @@ from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnDict
 
-from heltour.api_v2.selectors import LeagueWithRounds, RoundWithPairings
+from heltour.api_v2.selectors import (
+    GameSide,
+    GamesPage,
+    LeagueWithRounds,
+    PlayedGame,
+    RoundWithPairings,
+)
 from heltour.tournament import email_addresses
 from heltour.tournament.api import export_time_control
 from heltour.tournament.models import (
@@ -26,6 +33,9 @@ from heltour.tournament.models import (
 Instance = TypeVar("Instance")
 Pairing = TypeVar("Pairing", bound=PlayerPairing)
 
+DEFAULT_PAGE_SIZE = 500
+MAX_PAGE_SIZE = 1000
+
 
 class WithoutNullsSerializer(serializers.Serializer[Instance]):
     def to_representation(self, instance: Instance) -> dict[str, Any]:
@@ -40,6 +50,31 @@ class EpochMillisecondsField(serializers.Field[datetime, datetime, int, Any]):
 
 class ActiveQuerySerializer(serializers.Serializer[None]):
     active = serializers.BooleanField(allow_null=True, default=None)
+
+
+class PageQuerySerializer(serializers.Serializer[None]):
+    pageSize = serializers.IntegerField(default=0, min_value=0)
+    pageToken = serializers.CharField(default="", allow_blank=True)
+
+    def validate_pageSize(self, size: int) -> int:
+        return min(size or DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
+
+    def validate_pageToken(self, token: str) -> int:
+        try:
+            return position_of(token) if token else 0
+        except ValueError as malformed:
+            raise serializers.ValidationError(
+                "Enter a valid page token."
+            ) from malformed
+
+
+def page_token(position: int) -> str:
+    return urlsafe_b64encode(str(position).encode()).decode().rstrip("=")
+
+
+def position_of(page_token: str) -> int:
+    padded = page_token + "=" * (-len(page_token) % 4)
+    return int(b64decode(padded, altchars=b"-_", validate=True))
 
 
 class EmailSerializer(serializers.Serializer[None]):
@@ -235,3 +270,53 @@ class RoundWithPairingsSerializer(serializers.Serializer[RoundWithPairings]):
                 *(LonePairingSerializer(lone).data for lone in instance.lone_pairings),
             ],
         }
+
+
+class TeamSerializer(WithoutNullsSerializer[Team]):
+    number = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class GameSideSerializer(WithoutNullsSerializer[GameSide]):
+    user = UserSerializer(source="player")
+    rating = serializers.IntegerField()
+    team = TeamSerializer()
+    points = serializers.FloatField()
+
+
+class GamePlayersSerializer(serializers.Serializer[PlayedGame]):
+    white = GameSideSerializer()
+    black = GameSideSerializer()
+
+
+class PlayedGameSerializer(WithoutNullsSerializer[PlayedGame]):
+    name = serializers.SerializerMethodField()
+    id = serializers.CharField()
+    url = serializers.SerializerMethodField()
+    league = serializers.CharField(source="round.season.league.tag")
+    season = serializers.CharField(source="round.season.tag")
+    round = serializers.IntegerField(source="round.number")
+    board = serializers.IntegerField()
+    scheduledAt = EpochMillisecondsField(source="scheduled_at")
+    forfeit = serializers.BooleanField()
+    players = GamePlayersSerializer(source="*")
+
+    def get_name(self, game: PlayedGame) -> str:
+        return f"{season_name(game.round.season)}/games/{game.id}"
+
+    def get_url(self, game: PlayedGame) -> str:
+        url: str = get_gamelink_from_gameid(game.id)
+        return url
+
+
+class GamesPageSerializer(WithoutNullsSerializer[GamesPage]):
+    games = serializers.SerializerMethodField()
+    nextPageToken = serializers.SerializerMethodField(method_name="next_page_token")
+
+    def get_games(self, page: GamesPage) -> list[dict[str, Any]]:
+        game = PlayedGameSerializer()
+        return [game.to_representation(played) for played in page.games]
+
+    def next_page_token(self, page: GamesPage) -> str | None:
+        position = page.next_position
+        return None if position is None else page_token(position)

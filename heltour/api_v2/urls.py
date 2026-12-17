@@ -24,6 +24,16 @@ urlpatterns = [
         name="season",
     ),
     path(
+        "leagues/<slug:league>/seasons/<slug:season>/games/",
+        views.GamesView.as_view(),
+        name="games",
+    ),
+    path(
+        "leagues/<slug:league>/seasons/<slug:season>/games/<slug:game>/",
+        views.GameView.as_view(),
+        name="game",
+    ),
+    path(
         "players/by-email/",
         views.PlayerByEmailView.as_view(),
         name="player_by_email",
