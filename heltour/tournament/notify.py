@@ -160,11 +160,9 @@ def pairing_forfeit_changed(instance, **kwargs):
     if round_ is None:
         return
     league = round_.season.league
-    white = instance.white if instance.white is not None else '?'
-    black = instance.black if instance.black is not None else '?'
     message = (
-        f"{userlink_silent(_slack_user(white))} vs "
-        f'{userlink_silent(_slack_user(black))} {instance.result or "*"}'
+        f"{userlink_silent(_slack_user(instance.white))} vs "
+        f'{userlink_silent(_slack_user(instance.black))} {instance.result or "*"}'
     )
     if league.get_leaguesetting().notify_for_forfeits:
         _send_notification('mod', league, message)
@@ -475,14 +473,14 @@ def alternate_assigned(season, alt_assignment, **kwargs):
 
 def _pairing_text_tz() -> str:
     return(
-        f'{userlink_silent(SlackUser(lichess_username="{white}", id="{white_id}"))} ({italic("white pieces")}, {{white_tz}}) vs '
-        f'{userlink_silent(SlackUser(lichess_username="{black}", id="{black_id}"))} ({italic("black pieces")}, {{black_tz}})\n'
+        f'{{white_link}} ({italic("white pieces")}, {{white_tz}}) vs '
+        f'{{black_link}} ({italic("black pieces")}, {{black_tz}})\n'
     )
 
 def _pairing_text() -> str:
     return(
-        f'{userlink_silent(SlackUser(lichess_username="{white}", id="{white_id}"))} ({italic("white pieces")}) vs '
-        f'{userlink_silent(SlackUser(lichess_username="{black}", id="{black_id}"))} ({italic("black pieces")})\n'
+        f'{{white_link}} ({italic("white pieces")}) vs '
+        f'{{black_link}} ({italic("black pieces")})\n'
     )
 
 
@@ -590,7 +588,7 @@ def _notify_alternate_and_opponent(league, aa):
         'You have been paired for Round {round} in {season}.\n'
         f"{_pairing_text_tz()}"
         "Send a direct message to your opponent, "
-        f'{userlink_silent(SlackUser(lichess_username="{opponent}", id="{opponent_id}"))}, as soon as possible.\n'
+        f'{{opponent_link}}, as soon as possible.\n'
         'When you have agreed on a time, post it in {scheduling_channel_link}.'
     )
 
@@ -694,22 +692,27 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
     white_id = pairing.white.slack_user_id
     black_id = pairing.black.slack_user_id
 
-    white_setting = PlayerNotificationSetting.get_or_default(player=pairing.white, type=type_,
-                                                             league=league, offset=offset)
-    black_setting = PlayerNotificationSetting.get_or_default(player=pairing.black, type=type_,
-                                                             league=league, offset=offset)
+    white_setting = PlayerNotificationSetting.get_or_default(
+        player=pairing.white, type=type_, league=league, offset=offset
+    )
+    black_setting = PlayerNotificationSetting.get_or_default(
+        player=pairing.black, type=type_, league=league, offset=offset
+    )
     use_mpim = bool(
         white_setting.enable_slack_mpim and black_setting.enable_slack_mpim and mp_msg
     )
     send_to_white = player is None or player == pairing.white
     send_to_black = player is None or player == pairing.black
 
+    white_link = userlink_silent(_slack_user(pairing.white))
+    black_link = userlink_silent(_slack_user(pairing.black))
+
     common_params = {
         "white": white,
-        "white_id": white_id,
+        "white_link": white_link,
         'white_tz': pairing.white.timezone_str,
         "black": black,
-        "black_id": black_id,
+        "black_link": black_link,
         'black_tz': pairing.black.timezone_str,
         'round': round_.number,
         'season': season.name,
@@ -721,19 +724,13 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
         'scheduling_channel_link': scheduling.channel_link() if scheduling is not None else '#scheduling'
     }
     white_params = {
-        "self": white,
-        "self_id": white_id,
-        "opponent": black,
-        "opponent_id": black_id,
+        "opponent_link": black_link,
         'color': 'white',
         'slack_url': dm_link(usernames=[black], userids=[black_id], add_bot=use_mpim),
     }
     white_params.update(common_params)
     black_params = {
-        "self": black,
-        "self_id": black_id,
-        "opponent": white,
-        "opponent_id": white_id,
+        "opponent_link": white_link,
         'color': 'black',
         "slack_url": dm_link(usernames=[white], userids=[white_id], add_bot=use_mpim),
     }
@@ -780,8 +777,7 @@ def notify_players_round_start(round_, **kwargs):
         'You have been paired for Round {round} in {season}.\n'
         f"{_pairing_text_tz()}"
         "Send a direct message to your opponent, "
-        f'{userlink_silent(SlackUser(lichess_username="{opponent}", id="{opponent_id}"))}'
-        ", within {contact_period}.\n"
+        "{opponent_link}, within {contact_period}.\n"
         "When you have agreed on a time, post it in {scheduling_channel_link}."
     )
 
@@ -825,8 +821,7 @@ def notify_players_late_pairing(round_, pairing, **kwargs):
         'You have been paired for Round {round} in {season}.\n'
         f"{_pairing_text_tz()}"
         "Send a direct message to your opponent, "
-        f'{userlink_silent(SlackUser(lichess_username="{opponent}", id="{opponent_id}"))}, '
-        "within {contact_period}.\n"
+        "{opponent_link}, within {contact_period}.\n"
         "When you have agreed on a time, post it in {scheduling_channel_link}."
     )
 

@@ -151,7 +151,7 @@ class UnderscoreFunctions(TestCase):
 )
 @patch(
     "heltour.tournament.notify.userlink_silent",
-    side_effect=lambda user: "@_{user.lichess_username}",
+    side_effect=lambda user: f"@_{user.lichess_username}",
     autospec=True,
 )
 @patch("heltour.tournament.notify._send_notification", autospec=True)
@@ -184,7 +184,7 @@ class RegistrationsTestCase(TestCase):
             f"{cls.url_regs}?status__exact=pending&season__id__exact={cls.s.pk}"
         )
         cls.registered_url = f"{cls.url_review}?_changelist_filters=status__exact%3Dpending%26season__id__exact%3D{cls.s.pk}"
-        cls.message_str = f"@_{{user.lichess_username}} (0) has [registered]({cls.registered_url}) for {cls.l.name}. [1 pending]({cls.pending_url})"
+        cls.message_str = f"@_{cls.player_str.lower()} (0) has [registered]({cls.registered_url}) for {cls.l.name}. [1 pending]({cls.pending_url})"
 
     def test_registration_saved_preseason(self, sn, ul_s, link):
         self.s.start_date = timezone.now() + timedelta(hours=5)
@@ -278,6 +278,8 @@ class ModNotifications(TestCase):
         cls.p_lower = cls.p.lichess_username.lower()
         cls.p3_lower = cls.p3.lichess_username.lower()
         cls.p4_lower = cls.p4.lichess_username.lower()
+        cls.p4.slack_user_id = "4201"
+        cls.p4.save()
         with (
             patch("heltour.tournament.notify.userlink_silent"),
             patch("heltour.tournament.notify.link"),
@@ -381,7 +383,7 @@ class ModNotifications(TestCase):
         ul_s.assert_has_calls(
             [
                 call(SlackUser(lichess_username=self.p3_lower)),
-                call(SlackUser(lichess_username=self.p4_lower)),
+                call(SlackUser(id="4201", lichess_username=self.p4_lower)),
             ]
         )
         sn.assert_called_once_with(
@@ -395,7 +397,7 @@ class ModNotifications(TestCase):
         ul_s.assert_has_calls(
             [
                 call(SlackUser(lichess_username=self.p3_lower)),
-                call(SlackUser(lichess_username=self.p4_lower)),
+                call(SlackUser(id="4201", lichess_username=self.p4_lower)),
             ]
         )
         sn.assert_called_once_with(
@@ -495,13 +497,13 @@ class OtherNotifications(TestCase):
         cls.alt = Alternate.objects.create(season_player=spb, board_number=1)
         cls.im_msg = (
             "You have been paired for Round {round} in {season}.\n"
-            "silent_ul (*italic*, {white_tz}) vs silent_ul (*italic*, {black_tz})\n"
-            "Send a direct message to your opponent, silent_ul, within {contact_period}."
+            "{white_link} (*italic*, {white_tz}) vs {black_link} (*italic*, {black_tz})\n"
+            "Send a direct message to your opponent, {opponent_link}, within {contact_period}."
             "\nWhen you have agreed on a time, post it in {scheduling_channel_link}."
         )
         cls.mp_msg = (
             "You have been paired for Round {round} in {season}.\n"
-            "silent_ul (*italic*, {white_tz}) vs silent_ul (*italic*, {black_tz})\n"
+            "{white_link} (*italic*, {white_tz}) vs {black_link} (*italic*, {black_tz})\n"
             "Message your opponent here within {contact_period}.\n"
             "When you have agreed on a time, post it in {scheduling_channel_link}."
         )
@@ -686,11 +688,6 @@ class OtherNotifications(TestCase):
                 call(SlackUser(lichess_username=self.p3_lower)),
                 call(SlackUser(lichess_username=self.p1_lower)),
                 call(SlackUser(lichess_username=self.p2_lower)),
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
             ]
         )
         wp = "white pieces"
@@ -724,11 +721,11 @@ class OtherNotifications(TestCase):
                 board_number=aa.board_number
             ),
             "You have been paired for Round {round} in {season}.\n"
-            "silent_ul (*italic*, {white_tz}) vs silent_ul (*italic*, {black_tz})\n"
-            "Send a direct message to your opponent, silent_ul, as soon as possible.\n"
+            "{white_link} (*italic*, {white_tz}) vs {black_link} (*italic*, {black_tz})\n"
+            "Send a direct message to your opponent, {opponent_link}, as soon as possible.\n"
             "When you have agreed on a time, post it in {scheduling_channel_link}.",
             "You have been paired for Round {round} in {season}.\n"
-            "silent_ul (*italic*, {white_tz}) vs silent_ul (*italic*, {black_tz})\n"
+            "{white_link} (*italic*, {white_tz}) vs {black_link} (*italic*, {black_tz})\n"
             "Message your opponent here as soon as possible.\n"
             "When you have agreed on a time, post it in {scheduling_channel_link}.",
             "Round {round} - {league}",
@@ -840,19 +837,25 @@ class OtherNotifications(TestCase):
             userid="",
         )
 
+    @patch(
+        "heltour.tournament.notify.userlink_silent",
+        autospec=True,
+        side_effect=lambda user: f"@_{user.lichess_username}",
+    )
     @patch("heltour.tournament.notify.dm_link", autospec=True, return_value="dmlink")
     @patch("heltour.tournament.notify._lichess_message", autospec=True)
     @patch("heltour.tournament.notify._message_multiple_users", autospec=True)
-    def test_send_pairing_notification(self, mmu, lm, dml, sn, mu):
-        mp = "mp msg for {league}, {season}, {round}: <@{white}> vs <@{black}>"
+    def test_send_pairing_notification(self, mmu, lm, dml, sn, mu, ul_s):
+        mp = "mp msg for {league}, {season}, {round}: {white_link} vs {black_link}"
         send_pairing_notification(
             type_="round_started",
             pairing=self.tpp1,
-            im_msg="im msg for {league}, {season}, {round}: <@{white}> vs <@{black}>",
+            im_msg="im msg for {league}, {season}, {round}: {white_link} vs {black_link}",
             mp_msg=mp,
             li_subject="{league}, {season}, {round}",
             li_msg="li_msg for {league}, {season}, {round}: @{white} vs @{black}",
         )
+        ul_s.assert_has_calls([])
         dml.assert_has_calls(
             [
                 call(usernames=[self.p3_lower], userids=[''], add_bot=True),
@@ -862,7 +865,7 @@ class OtherNotifications(TestCase):
         mmu.assert_called_once_with(
             league=self.l,
             usernames=[self.p1_lower, self.p3_lower],
-            text="mp msg for Team League, Test Season, 1: <@player1> vs <@player3>",
+            text="mp msg for Team League, Test Season, 1: @_player1 vs @_player3",
             userids=["", ""],
         )
         lm.assert_has_calls(
@@ -883,26 +886,12 @@ class OtherNotifications(TestCase):
             any_order=True,
         )
 
-    @patch(
-        "heltour.tournament.notify.userlink_silent",
-        autospec=True,
-        return_value="silent_ul",
-    )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
     @patch("heltour.tournament.notify.send_pairing_notification", autospec=True)
-    def test_notify_players_round_start(self, spn, ital, s_ul, sn, mu):
+    def test_notify_players_round_start(self, spn, ital, sn, mu):
         notify_players_round_start(self.r)
         wp = "white pieces"
         bp = "black pieces"
-        s_ul.assert_has_calls(
-            [
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-            ]
-        )
         ital.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
         spn.assert_has_calls(
             [
@@ -925,27 +914,13 @@ class OtherNotifications(TestCase):
             ]
         )
 
-    @patch(
-        "heltour.tournament.notify.userlink_silent",
-        autospec=True,
-        return_value="silent_ul",
-    )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
     @patch("heltour.tournament.notify.send_pairing_notification", autospec=True)
-    def test_notify_players_late_pairing(self, spn, italic, ul_s, sn, mu):
+    def test_notify_players_late_pairing(self, spn, italic, sn, mu):
         notify_players_late_pairing(round_=self.r, pairing=self.tpp1)
         wp = "white pieces"
         bp = "black pieces"
         italic.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
-        ul_s.assert_has_calls(
-            [
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-            ]
-        )
         spn.assert_called_once_with(
             "round_started",
             self.tpp1,
@@ -956,26 +931,13 @@ class OtherNotifications(TestCase):
         )
 
     @patch("heltour.tournament.notify.link", autospec=True, return_value="link")
-    @patch(
-        "heltour.tournament.notify.userlink_silent",
-        autospec=True,
-        return_value="silent_ul",
-    )
     @patch("heltour.tournament.notify.italic", autospec=True, return_value="*italic*")
     @patch("heltour.tournament.notify.send_pairing_notification", autospec=True)
-    def test_notify_players_game_time(self, spn, italic, ul_s, link, sn, mu):
+    def test_notify_players_game_time(self, spn, italic, link, sn, mu):
         notify_players_game_time(pairing=self.tpp1)
         wp = "white pieces"
         bp = "black pieces"
         italic.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
-        ul_s.assert_has_calls(
-            [
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-                call(SlackUser(lichess_username="{white}", id="{white_id}")),
-                call(SlackUser(lichess_username="{black}", id="{black_id}")),
-            ]
-        )
         link.assert_called_once_with(
             url="https://lichess.org/?user={opponent}#friend", text="lichess challenge"
         )
@@ -983,11 +945,11 @@ class OtherNotifications(TestCase):
             "game_time",
             self.tpp1,
             "Your game is about to start.\n"
-            "silent_ul (*italic*) vs silent_ul (*italic*)\n"
+            "{white_link} (*italic*) vs {black_link} (*italic*)\n"
             "Send a link "
             "for a rated {time_control} game as {color}.",
             "Your game is about to start.\n"
-            "silent_ul (*italic*) vs silent_ul (*italic*)\n"
+            "{white_link} (*italic*) vs {black_link} (*italic*)\n"
             "Send a lichess challenge for a rated {time_control} game.",
             "Round {round} - {league}",
             "Your game is about to start.\n"
