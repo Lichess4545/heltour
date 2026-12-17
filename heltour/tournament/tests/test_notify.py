@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from heltour.tournament.chat_client import SlackUser
 from heltour.tournament.models import (
     Alternate,
     AlternateAssignment,
@@ -150,7 +151,7 @@ class UnderscoreFunctions(TestCase):
 )
 @patch(
     "heltour.tournament.notify.userlink_silent",
-    side_effect=lambda user, user_id: "@_{user|user_id}",
+    side_effect=lambda user: "@_{user.lichess_username}",
     autospec=True,
 )
 @patch("heltour.tournament.notify._send_notification", autospec=True)
@@ -183,7 +184,7 @@ class RegistrationsTestCase(TestCase):
             f"{cls.url_regs}?status__exact=pending&season__id__exact={cls.s.pk}"
         )
         cls.registered_url = f"{cls.url_review}?_changelist_filters=status__exact%3Dpending%26season__id__exact%3D{cls.s.pk}"
-        cls.message_str = f"@_{{user|user_id}} (0) has [registered]({cls.registered_url}) for {cls.l.name}. [1 pending]({cls.pending_url})"
+        cls.message_str = f"@_{{user.lichess_username}} (0) has [registered]({cls.registered_url}) for {cls.l.name}. [1 pending]({cls.pending_url})"
 
     def test_registration_saved_preseason(self, sn, ul_s, link):
         self.s.start_date = timezone.now() + timedelta(hours=5)
@@ -195,8 +196,8 @@ class RegistrationsTestCase(TestCase):
         registration_saved(instance=self.reg, created=True)
         ul_s.assert_has_calls(
             [
-                call(user=self.player_str.lower(), user_id=""),
-                call(user=self.player_str.lower(), user_id=""),
+                call(SlackUser(lichess_username=self.player_str.lower())),
+                call(SlackUser(lichess_username=self.player_str.lower())),
             ]
         )
         link.assert_has_calls(
@@ -227,7 +228,7 @@ class RegistrationsTestCase(TestCase):
 
     def test_registration_saved(self, sn, ul_s, link):
         registration_saved(instance=self.reg, created=True)
-        ul_s.assert_has_calls([call(user=self.player_str.lower(), user_id="")])
+        ul_s.assert_has_calls([call(SlackUser(lichess_username=self.player_str.lower()))])
         link.assert_has_calls(
             [
                 call(
@@ -293,7 +294,9 @@ class ModNotifications(TestCase):
     def test_latereg_saved(self, sn, ul_s, link):
         latereg_saved(instance=self.reg, created=True)
         url = abs_url(reverse("admin:manage_players", args=[self.r.season.pk]))
-        ul_s.assert_called_once_with(user=self.p.lichess_username.lower(), user_id="")
+        ul_s.assert_called_once_with(
+            SlackUser(lichess_username=self.p.lichess_username.lower())
+        )
         link.assert_called_once_with(text="added", url=url)
         sn.assert_called_once_with(
             "mod",
@@ -304,7 +307,7 @@ class ModNotifications(TestCase):
     def test_withdrawal(self, sn, ul_s, link):
         withdrawal_saved(instance=self.withdrawal, created=True)
         url = abs_url(reverse("admin:manage_players", args=[self.r.season.pk]))
-        ul_s.assert_called_once_with(user=self.p.lichess_username.lower(), user_id="")
+        ul_s.assert_called_once_with(SlackUser(lichess_username=self.p.lichess_username.lower()))
         link.assert_called_once_with(text="withdrawn", url=url)
         sn.assert_called_once_with(
             "mod",
@@ -316,8 +319,8 @@ class ModNotifications(TestCase):
         pairing_forfeit_changed(instance=self.pp)
         ul_s.assert_has_calls(
             [
-                call(user=self.p.lichess_username.lower(), user_id=""),
-                call(user=self.p2.lichess_username.lower(), user_id=""),
+                call(SlackUser(lichess_username=self.p.lichess_username.lower())),
+                call(SlackUser(lichess_username=self.p2.lichess_username.lower())),
             ]
         )
         sn.assert_called_with(
@@ -345,7 +348,9 @@ class ModNotifications(TestCase):
                 call(url=url, text="Player profile"),
             ],
         )
-        ul_s.assert_called_once_with(user=self.p.lichess_username.lower(), user_id="")
+        ul_s.assert_called_once_with(
+            SlackUser(lichess_username=self.p.lichess_username.lower())
+        )
         sn.assert_called_once_with(
             "mod", self.r.season.league, "@silent marked as closed on link. link"
         )
@@ -355,7 +360,7 @@ class ModNotifications(TestCase):
         player_account_status_changed(
             instance=self.p, old_value="closed", new_value="normal"
         )
-        ul_s.assert_called_once_with(user=self.p_lower, user_id="")
+        ul_s.assert_called_once_with(SlackUser(lichess_username=self.p_lower))
         link.assert_has_calls(
             [
                 call(
@@ -374,7 +379,10 @@ class ModNotifications(TestCase):
     def test_notify_mods_unscheduled(self, sn, ul_s, link):
         notify_mods_unscheduled(round_=self.r)
         ul_s.assert_has_calls(
-            [call(user=self.p3_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
         sn.assert_called_once_with(
             "mod",
@@ -385,7 +393,10 @@ class ModNotifications(TestCase):
     def test_notify_mods_missing_result(self, sn, ul_s, link):
         notify_mods_no_result(round_=self.r)
         ul_s.assert_has_calls(
-            [call(user=self.p3_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
         sn.assert_called_once_with(
             "mod",
@@ -526,14 +537,17 @@ class OtherNotifications(TestCase):
         )
         ul_s.assert_has_calls(
             [
-                call(user=self.p1_lower, user_id=""),
-                call(user=self.p3_lower, user_id=""),
-                call(user=self.p1_lower, user_id=""),
-                call(user=self.p1_lower, user_id=""),
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p1_lower)),
             ]
         )
         ul_p.assert_has_calls(
-            [call(user=self.p1_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
         link.assert_called_once_with(text="click here", url=url)
         mu.assert_has_calls(
@@ -583,9 +597,12 @@ class OtherNotifications(TestCase):
         )
         mu.assert_not_called()
         ul_p.assert_has_calls(
-            [call(user=self.p1_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
-        ul_s.assert_called_once_with(user=self.p1_lower, user_id="")
+        ul_s.assert_called_once_with(SlackUser(lichess_username=self.p1_lower))
         sn.assert_called_once_with(
             "captains",
             self.l,
@@ -607,7 +624,10 @@ class OtherNotifications(TestCase):
             number_contacted=5,
         )
         ul_p.assert_has_calls(
-            [call(user=self.p1_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
         sn.assert_called_once_with(
             "captains",
@@ -629,7 +649,10 @@ class OtherNotifications(TestCase):
             round_=self.r,
         )
         ul_p.assert_has_calls(
-            [call(user=self.p1_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p4_lower)),
+            ]
         )
         sn.assert_called_once_with(
             "captains",
@@ -657,17 +680,17 @@ class OtherNotifications(TestCase):
         sn.assert_not_called()
         ul_s.assert_has_calls(
             [
-                call(user=self.p1_lower, user_id=""),
-                call(user=self.p2_lower, user_id=""),
-                call(user=self.p3_lower, user_id=""),
-                call(user=self.p3_lower, user_id=""),
-                call(user=self.p1_lower, user_id=""),
-                call(user=self.p2_lower, user_id=""),
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
-                call(user="{opponent}", user_id="{opponent_id}"),
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p2_lower)),
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p2_lower)),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
+                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
             ]
         )
         wp = "white pieces"
@@ -739,13 +762,16 @@ class OtherNotifications(TestCase):
         alternate_assigned(season=self.r.season, alt_assignment=aa)
         naao.assert_called_once_with(self.l, aa)
         ul_p.assert_has_calls(
-            [call(user=self.p1_lower, user_id=""), call(user=self.p4_lower, user_id="")]
+            [
+                call(SlackUser(lichess_username=self.p1_lower)),
+                call(SlackUser(lichess_username=self.p4_lower))
+            ]
         )
         ul_s.assert_has_calls(
             [
-                call(user=self.p3_lower, user_id=""),
-                call(user=self.p2_lower, user_id=""),
-                call(user=self.p1_lower, user_id=""),
+                call(SlackUser(lichess_username=self.p3_lower)),
+                call(SlackUser(lichess_username=self.p2_lower)),
+                call(SlackUser(lichess_username=self.p1_lower)),
             ]
         )
         sn.assert_called_once_with(
@@ -778,7 +804,7 @@ class OtherNotifications(TestCase):
         sn.assert_not_called()
         dm_l.assert_called_once_with(usernames=[], userids=[], add_bot=True)
         ul_s.assert_called_once_with(
-            user=self.alt.season_player.player.lichess_username.lower(), user_id=""
+            SlackUser(lichess_username=self.alt.season_player.player.lichess_username.lower())
         )
         link.assert_has_calls(
             [
@@ -870,11 +896,11 @@ class OtherNotifications(TestCase):
         bp = "black pieces"
         s_ul.assert_has_calls(
             [
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
-                call(user="{opponent}", user_id="{opponent_id}"),
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
+                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
             ]
         )
         ital.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
@@ -913,11 +939,11 @@ class OtherNotifications(TestCase):
         italic.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
         ul_s.assert_has_calls(
             [
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
-                call(user="{opponent}", user_id="{opponent_id}"),
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
+                call(SlackUser(lichess_username="{opponent}", id="{opponent_id}")),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
             ]
         )
         spn.assert_called_once_with(
@@ -944,10 +970,10 @@ class OtherNotifications(TestCase):
         italic.assert_has_calls([call(wp), call(bp), call(wp), call(bp)])
         ul_s.assert_has_calls(
             [
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
-                call(user="{white}", user_id="{white_id}"),
-                call(user="{black}", user_id="{black_id}"),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
+                call(SlackUser(lichess_username="{white}", id="{white_id}")),
+                call(SlackUser(lichess_username="{black}", id="{black_id}")),
             ]
         )
         link.assert_called_once_with(

@@ -124,7 +124,7 @@ class FakeChatClient(ChatClient):
     def chatbackend_render(self): return True
     def chatbackend(self): return "FakeChatBackend"
     def dm_link(self, usernames, userids, add_bot): return "link_to_dm"
-    def userlink_silent(self, user, user_id): return f"@{user}"
+    def userlink_silent(self, user): return f"@{user.lichess_username}"
     def link(self, text, url): return f"[{text}]({url})"
     def channel_message(
         self, channel, text, topic="(no topic)"): self.sent.append((channel, text)

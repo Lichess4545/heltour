@@ -80,12 +80,12 @@ def ping_mods() -> str:
     return notifier().ping_mods()
 
 
-def userlink_ping(user: str, user_id: str="") -> str:
-    return notifier().userlink_ping(user, user_id)
+def userlink_ping(user: SlackUser) -> str:
+    return notifier().userlink_ping(user)
 
 
-def userlink_silent(user: str, user_id: str="") -> str:
-    return notifier().userlink_silent(user, user_id)
+def userlink_silent(user: SlackUser) -> str:
+    return notifier().userlink_silent(user)
 
 
 def channel_message(

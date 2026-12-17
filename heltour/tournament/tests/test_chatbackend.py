@@ -100,10 +100,14 @@ class SlackFormatTestCase(SimpleTestCase):
         self.assertEqual(ping_mods(), "@chesster summon mods")
 
     def test_userlink_ping(self, sc):
-        self.assertEqual(userlink_ping("Tranzoo"), "<@Tranzoo>")
+        self.assertEqual(
+            userlink_ping(SlackUser(lichess_username="Tranzoo")), "<@Tranzoo>"
+        )
 
     def test_userlink_silent(self, sc):
-        self.assertEqual(userlink_silent("lakinwecker"), "<@lakinwecker>")
+        self.assertEqual(
+            userlink_silent(SlackUser(lichess_username="lakinwecker")), "<@lakinwecker>"
+        )
 
     @patch(
         "heltour.tournament.slackapi.SlackClient._get_slack_webhook",
@@ -200,8 +204,6 @@ class SlackFormatTestCase(SimpleTestCase):
             result,
             SlackUser(
                 id="0002",
-                real_name=ANY,
-                name_deprecated=ANY,
                 display_name="glbert-disp",
                 email="example@fakeimail",
                 tz_offset="0",
@@ -251,8 +253,6 @@ class SlackFormatTestCase(SimpleTestCase):
             [
                 SlackUser(
                     id="0001",
-                    name_deprecated=ANY,
-                    real_name=ANY,
                     display_name="lakin-disp",
                     email="lakinwecker@example.com",
                     tz_offset="-6",
@@ -260,8 +260,6 @@ class SlackFormatTestCase(SimpleTestCase):
                 ),
                 SlackUser(
                     id="0002",
-                    name_deprecated=ANY,
-                    real_name=ANY,
                     display_name="glbert-disp",
                     email="example@fakeimail",
                     tz_offset="0",
@@ -452,12 +450,20 @@ class ZulipFormatTestCase(SimpleTestCase):
         self.assertEqual(ping_mods(), "@*mods4545*")
 
     def test_userlink_ping(self, nf):
-        self.assertEqual(userlink_ping("Tranzoo"), "@**Tranzoo**")
-        self.assertEqual(userlink_ping("Tranzoo", "1"), "@**|1**")
+        self.assertEqual(
+            userlink_ping(SlackUser(lichess_username="Tranzoo")), "@**Tranzoo**"
+        )
+        self.assertEqual(
+            userlink_ping(SlackUser(lichess_username="Tranzoo", id="1")), "@**|1**"
+        )
 
     def test_userlink_silent(self, nf):
-        self.assertEqual(userlink_silent("glbert"), "@_**glbert**")
-        self.assertEqual(userlink_silent("glbert", "2"), "@_**|2**")
+        self.assertEqual(
+            userlink_silent(SlackUser(lichess_username="glbert")), "@_**glbert**"
+        )
+        self.assertEqual(
+            userlink_silent(SlackUser(lichess_username="glbert", id="2")), "@_**|2**"
+        )
 
     def test_channel_message(self, nf):
         with Shush():
@@ -521,8 +527,6 @@ class ZulipFormatTestCase(SimpleTestCase):
             result,
             SlackUser(
                 id="2",
-                name_deprecated="",
-                real_name="",
                 display_name="glbert",
                 email="no@fakeimail",
                 tz_offset=-25200.0,
@@ -540,8 +544,6 @@ class ZulipFormatTestCase(SimpleTestCase):
             [
                 SlackUser(
                     id="1",
-                    name_deprecated="",
-                    real_name="",
                     display_name="lakinwecker",
                     email="lakinwecker@example.com",
                     tz_offset=None,
@@ -549,8 +551,6 @@ class ZulipFormatTestCase(SimpleTestCase):
                 ),
                 SlackUser(
                     id="2",
-                    name_deprecated="",
-                    real_name="",
                     display_name="glbert",
                     email="no@fakeimail",
                     tz_offset=-25200.0,

@@ -37,6 +37,7 @@ from heltour.tournament import (
     teamgen,
     uptime,
 )
+from heltour.tournament.chat_client import SlackUser
 from heltour.tournament.chatbackend import (
     ChatBackendError,
     cb_create_team_channel,
@@ -475,12 +476,23 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                         clockstart_in=clockstart_in,
                         gameid=gameids["id"],
                     )
+                    white_link = userlink_silent(
+                        SlackUser(
+                            id=game.white.slack_user_id,
+                            lichess_username=game.white.lichess_username,
+                        )
+                    )
+                    black_link = userlink_silent(
+                        SlackUser(
+                            id=game.black.slack_user_id,
+                            lichess_username=game.black.lichess_username,
+                        )
+                    )
                     if gamechannel is not None:
                         channel_message(
                             channel=gamechannel.slack_channel,
                             text=(
-                                f"{userlink_silent(game.white.lichess_username, game.white.slack_user_id)} vs "
-                                f"{userlink_silent(game.black.lichess_username, game.white.slack_user_id)}: "
+                                f"{white_link} vs {black_link}:"
                                 f'{link(text="Watch on lichess", url=game.game_link)}'
                             ),
                             topic="Games",
@@ -488,8 +500,7 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                     if game.get_league().is_team_league():
                         message = (
                             f"Board {game.teamplayerpairing.board_number} game "
-                            f"{userlink_silent(game.white.lichess_username, game.white.slack_user_id)} vs "
-                            f"{userlink_silent(game.black.lichess_username, game.white.slack_user_id)} has "
+                            f"{white_link} vs {black_link} has "
                             f'started: {link(text="Spectate", url=game.game_link)}'
                         )
                         if game.teamplayerpairing.white_team().slack_channel:
@@ -1084,7 +1095,14 @@ def create_team_channel(team_ids: list[int]) -> None:
                                        args=[team.season.league.tag, team.season.tag,
                                              team.number])).replace('https:', 'webcal:')
         mods = team.season.league.leaguemoderator_set.filter(is_active=True)
-        mods_str = " ".join((userlink_silent(lm.player.lichess_username.lower()) for lm in mods))
+        mods_str = " ".join(
+            userlink_silent(
+                SlackUser(
+                    id=lm.player.slack_user_id,
+                    lichess_username=lm.player.lichess_username.lower(),
+                )
+            ) for lm in mods
+        )
         modping = inlinecode(ping_mods())
         modpingchannel = channellink(channel='general', topic='summon mods')
         pairings_url = link(url=pairings_url, text="View your team pairings")

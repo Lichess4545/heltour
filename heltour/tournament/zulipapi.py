@@ -362,15 +362,13 @@ class ZulipClient(ChatClient):
     def ping_mods(self) -> str:
         return "@*mods4545*"
 
-    def userlink_ping(self, user: str, user_id: str="") -> str:
-        if user_id:
-            return f"@**|{user_id}**"
-        return f"@**{user}**"
+    def userlink_ping(self, user: SlackUser) -> str:
+        result = f"@**|{user.id}**" if user.id else f"@**{user.lichess_username}**"
+        return result
 
-    def userlink_silent(self, user: str, user_id: str="") -> str:
-        if user_id:
-            return f"@_**|{user_id}**"
-        return f"@_**{user}**"
+    def userlink_silent(self, user: SlackUser) -> str:
+        result = f"@_**|{user.id}**" if user.id else f"@_**{user.lichess_username}**"
+        return result
 
     def channel_message(
         self, channel: str, text: str, topic: str = "(no topic)"
@@ -473,8 +471,6 @@ class ZulipClient(ChatClient):
             display_name=m.get("full_name"),
             email=m.get("delivery_email"),
             tz_offset=tzseconds,
-            name_deprecated="",
-            real_name="",
             lichess_username=lichess_account,
         )
 
@@ -503,8 +499,6 @@ class ZulipClient(ChatClient):
                     display_name=m.get("full_name"),
                     email=m.get("delivery_email"),
                     tz_offset=tzseconds,
-                    name_deprecated="",
-                    real_name="",
                     lichess_username=lichess_account,
                 )
             )
