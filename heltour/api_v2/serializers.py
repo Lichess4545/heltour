@@ -15,6 +15,7 @@ from heltour.tournament.models import (
     Player,
     PlayerPairing,
     Round,
+    Season,
     Team,
     TeamPairing,
     TeamPlayerPairing,
@@ -69,6 +70,28 @@ class LeagueSerializer(WithoutNullsSerializer[League]):
 
 class LeaguesSerializer(serializers.Serializer[QuerySet[League]]):
     leagues = LeagueSerializer(many=True, source="*")
+
+
+class SeasonSerializer(WithoutNullsSerializer[Season]):
+    name = serializers.SerializerMethodField()
+    tag = serializers.CharField()
+    title = serializers.CharField(source="name")
+    league = serializers.CharField(source="league.tag")
+    rounds = serializers.IntegerField()
+    boards = serializers.IntegerField()
+    startsAt = EpochMillisecondsField(source="start_date")
+    completed = serializers.BooleanField(source="is_completed")
+
+    def get_name(self, season: Season) -> str:
+        return season_name(season)
+
+
+class SeasonsSerializer(serializers.Serializer[QuerySet[Season]]):
+    seasons = SeasonSerializer(many=True, source="*")
+
+
+def season_name(season: Season) -> str:
+    return f"leagues/{season.league.tag}/seasons/{season.tag}"
 
 
 class RoundSerializer(WithoutNullsSerializer[Round]):
