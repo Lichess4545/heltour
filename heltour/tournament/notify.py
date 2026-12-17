@@ -90,7 +90,7 @@ def league_comment(league, comment, **kwargs):
     admin_url = abs_url(
         reverse('admin:%s_%s_change' % (obj._meta.app_label, obj._meta.model_name), args=[obj.pk]))
     message = (
-        f"{userlink_silent(comment.user_name)} commented on {comment.content_type.name} "
+        f"{userlink_silent(_slack_user(comment.user_name))} commented on {comment.content_type.name} "
         f"{link(text=obj, url=admin_url)}:\n> {comment.comment}"
     )
     if league.get_leaguesetting().notify_for_comments:
