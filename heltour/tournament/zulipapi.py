@@ -362,10 +362,14 @@ class ZulipClient(ChatClient):
     def ping_mods(self) -> str:
         return "@*mods4545*"
 
-    def userlink_ping(self, user: str) -> str:
+    def userlink_ping(self, user: str, user_id: str="") -> str:
+        if user_id:
+            return f"@**|{user_id}**"
         return f"@**{user}**"
 
-    def userlink_silent(self, user: str) -> str:
+    def userlink_silent(self, user: str, user_id: str="") -> str:
+        if user_id:
+            return f"@_**|{user_id}**"
         return f"@_**{user}**"
 
     def channel_message(

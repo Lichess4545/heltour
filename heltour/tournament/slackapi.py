@@ -126,10 +126,10 @@ class SlackClient(ChatClient):
     def ping_mods(self) -> str:
         return f"@{settings.SLACK_LISTENING_BOT} summon mods"
 
-    def userlink_ping(self, user: str) -> str:
+    def userlink_ping(self, user: str, user_id: str="") -> str:
         return f"<@{user}>"
 
-    def userlink_silent(self, user: str) -> str:
+    def userlink_silent(self, user: str, user_id: str="") -> str:
         return self.userlink_ping(user)
 
     def channel_message(

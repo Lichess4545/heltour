@@ -453,9 +453,11 @@ class ZulipFormatTestCase(SimpleTestCase):
 
     def test_userlink_ping(self, nf):
         self.assertEqual(userlink_ping("Tranzoo"), "@**Tranzoo**")
+        self.assertEqual(userlink_ping("Tranzoo", "1"), "@**|1**")
 
     def test_userlink_silent(self, nf):
         self.assertEqual(userlink_silent("glbert"), "@_**glbert**")
+        self.assertEqual(userlink_silent("glbert", "2"), "@_**|2**")
 
     def test_channel_message(self, nf):
         with Shush():

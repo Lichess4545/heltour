@@ -479,8 +479,8 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                         channel_message(
                             channel=gamechannel.slack_channel,
                             text=(
-                                f"{userlink_silent(game.white.lichess_username)} vs "
-                                f"{userlink_silent(game.black.lichess_username)}: "
+                                f"{userlink_silent(game.white.lichess_username, game.white.slack_user_id)} vs "
+                                f"{userlink_silent(game.black.lichess_username, game.white.slack_user_id)}: "
                                 f'{link(text="Watch on lichess", url=game.game_link)}'
                             ),
                             topic="Games",
@@ -488,8 +488,8 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                     if game.get_league().is_team_league():
                         message = (
                             f"Board {game.teamplayerpairing.board_number} game "
-                            f"{userlink_silent(game.white.lichess_username)} vs "
-                            f"{userlink_silent(game.black.lichess_username)} has "
+                            f"{userlink_silent(game.white.lichess_username, game.white.slack_user_id)} vs "
+                            f"{userlink_silent(game.black.lichess_username, game.white.slack_user_id)} has "
                             f'started: {link(text="Spectate", url=game.game_link)}'
                         )
                         if game.teamplayerpairing.white_team().slack_channel:

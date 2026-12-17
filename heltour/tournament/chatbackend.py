@@ -1,5 +1,4 @@
 from functools import cache
-from time import perf_counter
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -81,12 +80,12 @@ def ping_mods() -> str:
     return notifier().ping_mods()
 
 
-def userlink_ping(user: str) -> str:
-    return notifier().userlink_ping(user)
+def userlink_ping(user: str, user_id: str="") -> str:
+    return notifier().userlink_ping(user, user_id)
 
 
-def userlink_silent(user: str) -> str:
-    return notifier().userlink_silent(user)
+def userlink_silent(user: str, user_id: str="") -> str:
+    return notifier().userlink_silent(user, user_id)
 
 
 def channel_message(

@@ -41,11 +41,11 @@ class Notifier:
     def ping_mods(self) -> str:
         return self.chat.ping_mods()
 
-    def userlink_ping(self, user: str) -> str:
-        return self.chat.userlink_ping(user)
+    def userlink_ping(self, user: str, user_id: str="") -> str:
+        return self.chat.userlink_ping(user, user_id)
 
-    def userlink_silent(self, user: str) -> str:
-        return self.chat.userlink_silent(user)
+    def userlink_silent(self, user: str, user_id: str="") -> str:
+        return self.chat.userlink_silent(user, user_id)
 
     def channel_message(
         self, channel: str, text: str, topic: str = "(no topic)"
