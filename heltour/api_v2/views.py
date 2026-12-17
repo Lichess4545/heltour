@@ -14,8 +14,11 @@ from heltour.api_v2.serializers import (
     ChatAccountSerializer,
     ChatUserIdSerializer,
     EmailSerializer,
+    GamesPageSerializer,
     LeaguesSerializer,
     LeagueWithRoundsSerializer,
+    PageQuerySerializer,
+    PlayedGameSerializer,
     PlayersSerializer,
     RoundsSerializer,
     RoundWithPairingsSerializer,
@@ -23,7 +26,7 @@ from heltour.api_v2.serializers import (
     SeasonsSerializer,
     UserSerializer,
 )
-from heltour.tournament.models import Player
+from heltour.tournament.models import Player, PlayerPairing
 
 Found = TypeVar("Found")
 
@@ -76,6 +79,28 @@ class SeasonsView(PublicView):
 class SeasonView(PublicView):
     def get(self, request: Request, league: str, season: str) -> Response:
         return Response(SeasonSerializer(found(selectors.season(league, season))).data)
+
+
+class GamesView(PublicView):
+    def get(self, request: Request, league: str, season: str) -> Response:
+        query = PageQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        position: int = query.validated_data["pageToken"]
+        size: int = query.validated_data["pageSize"]
+        league_tag, season_tag = named(league), named(season)
+        if not selectors.seasons_exist(league_tag, season_tag):
+            raise NotFound
+        page = selectors.games_page(league_tag, season_tag, position, size)
+        return Response(GamesPageSerializer(page).data)
+
+
+class GameView(PublicView):
+    def get(self, request: Request, league: str, season: str, game: str) -> Response:
+        try:
+            played = found(selectors.game(league, season, game))
+        except PlayerPairing.MultipleObjectsReturned as ambiguous:
+            raise Ambiguous from ambiguous
+        return Response(PlayedGameSerializer(played).data)
 
 
 class PlayerByEmailView(APIView):
