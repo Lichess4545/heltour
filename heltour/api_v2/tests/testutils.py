@@ -71,6 +71,11 @@ class ApiV2TestCase(TestCase):
         return response.status_code, response.json() if response.content else None
 
 
+class PublicApiV2TestCase(ApiV2TestCase):
+    def authorization(self, api_key: ApiKey | None = None) -> dict[str, str]:
+        return {}
+
+
 class ShushedApiV2TestCase(ApiV2TestCase):
     @classmethod
     def setUpClass(cls) -> None:

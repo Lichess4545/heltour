@@ -9,6 +9,7 @@ from heltour.tournament.models import (
     LonePlayerPairing,
     Player,
     Round,
+    Season,
     TeamPlayerPairing,
 )
 
@@ -54,6 +55,21 @@ def round_with_pairings(tag: str, round_id: int) -> RoundWithPairings | None:
     if round_ is None:
         return None
     return RoundWithPairings(round_, team_boards_of(round_), lone_pairings_of(round_))
+
+
+def seasons(league_tag: str | None = None) -> QuerySet[Season]:
+    active_newest_first = uncached(
+        Season.objects.filter(is_active=True)
+        .select_related("league")
+        .order_by("-start_date", "-id")
+    )
+    if league_tag is None:
+        return active_newest_first
+    return active_newest_first.filter(league__tag=league_tag)
+
+
+def season(league_tag: str, season_tag: str) -> Season | None:
+    return seasons(league_tag).filter(tag=season_tag).first()
 
 
 def all_rounds() -> QuerySet[Round]:
