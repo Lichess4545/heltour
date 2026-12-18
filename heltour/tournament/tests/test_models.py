@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import ANY, patch
 
 from django.core.exceptions import ValidationError
@@ -1219,8 +1219,8 @@ class PlayerTestCase(TestCase):
         self.assertEqual(self.p1.profile.get("perfs").get("classical").get("rd"), 247)
 
     def test_profile_update_after(self):
-        newtime = datetime.fromtimestamp(1589845490.097, tz=timezone.utc)
-        defaulttime = datetime(year=2015, month=1, day=1, tzinfo=timezone.utc)
+        newtime = datetime.fromtimestamp(1589845490.097, tz=UTC)
+        defaulttime = datetime(year=2015, month=1, day=1, tzinfo=UTC)
         self.assertEqual(self.p1.profile_update_after(), defaulttime)
         self.p1.update_profile(user_meta=self.profile_old)
         self.assertEqual(self.p1.profile_update_after(), newtime)

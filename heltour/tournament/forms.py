@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-from ckeditor_uploader.widgets import CKEditorUploadingWidget
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -341,7 +340,7 @@ class RoundTransitionForm(forms.Form):
 
 
 class NominateForm(forms.Form):
-    game_link = forms.URLField(required=False)
+    game_link = forms.URLField(required=False, assume_scheme="https")
 
     def __init__(self, season, player, current_nominations, max_nominations, season_pairings, *args,
                  **kwargs):
@@ -389,7 +388,6 @@ class ContactForm(forms.Form):
 
 class BulkEmailForm(forms.Form):
     subject = forms.CharField(max_length=140)
-    html_content = forms.CharField(max_length=4096, required=True, widget=CKEditorUploadingWidget())
     text_content = forms.CharField(max_length=4096, required=True, widget=forms.Textarea)
     confirm_send = forms.BooleanField()
 

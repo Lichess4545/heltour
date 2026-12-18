@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import TypeVar
 
 from django.db.models import BooleanField, ExpressionWrapper, Model, Q, QuerySet
 
@@ -11,8 +10,6 @@ from heltour.tournament.models import (
     Round,
     TeamPlayerPairing,
 )
-
-Row = TypeVar("Row", bound=Model)
 
 
 @dataclass(frozen=True)
@@ -99,6 +96,6 @@ def player_with_email(normalized_email: str) -> Player | None:
     return first_two[0] if first_two else None
 
 
-def uncached(rows: QuerySet[Row]) -> QuerySet[Row]:
-    uncached_rows: QuerySet[Row] = rows.nocache()  # type: ignore[attr-defined]
+def uncached[Row: Model](rows: QuerySet[Row]) -> QuerySet[Row]:
+    uncached_rows: QuerySet[Row] = rows.nocache()  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
     return uncached_rows

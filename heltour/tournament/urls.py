@@ -202,7 +202,7 @@ urlpatterns = [
         name="login_failed",
     ),
     path("comments/", include("django_comments.urls")),
-    path("ckeditor/", include("ckeditor_uploader.urls")),
+    path("ckeditor5/", include("django_ckeditor_5.urls")),
     path(
         "<slug:league_tag>/", include((league_urlpatterns, "tournament"), "by_league")
     ),

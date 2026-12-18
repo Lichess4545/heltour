@@ -4,7 +4,7 @@ League management software for the [Lichess4545](https://www.lichess4545.com) le
 
 ## Run heltour locally
 
-Install [devenv](https://devenv.sh) 2.4.0 or newer. devenv provides Python 3.11, the poetry environment, postgres, redis, [mailpit](https://mailpit.axllent.org) and the Java runtime for the [JaVaFo](http://www.rrweb.org/javafo/) pairing engine in `thirdparty/`.
+Install [devenv](https://devenv.sh) 2.4.0 or newer. devenv provides Python 3.12, the poetry environment, postgres, redis, [mailpit](https://mailpit.axllent.org) and the Java runtime for the [JaVaFo](http://www.rrweb.org/javafo/) pairing engine in `thirdparty/`.
 
 ```
 cp .env.example .env
