@@ -24,6 +24,7 @@ from heltour.tournament.models import (
 )
 from heltour.tournament.tests.testutils import (
     createCommonLeagueData,
+    get_player,
     get_round,
     get_season,
 )
@@ -662,3 +663,50 @@ class ApiV2TokenTestTestCase(TestCase):
         )
         response = v2_token_test(req)
         self.assertEqual(response.status_code, 401)
+
+
+class ApiGetSeasonGamesTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        createCommonLeagueData()
+        Season.objects.filter(pk=get_season("lone").pk).update(is_active=True)
+        Round.objects.filter(pk=get_round("lone", 1).pk).update(publish_pairings=True)
+
+    def _pairing(self, round_number, white, black):
+        return LonePlayerPairing.objects.create(
+            round=get_round("lone", round_number),
+            white=get_player(white),
+            black=get_player(black),
+            pairing_order=1,
+        )
+
+    def _games(self):
+        query = {"league": "loneleague", "season": "loneseason", "include_unplayed": 1}
+        return self.client.get("/api/get_season_games/", query).json()
+
+    def test_when_a_round_is_unpublished_its_pairings_are_not_returned(self):
+        self._pairing(1, "Player1", "Player2")
+        self._pairing(2, "Player3", "Player4")
+        self.assertEqual(
+            self._games(),
+            {
+                "games": [
+                    {
+                        "league": "Lone League",
+                        "season": "Test Season",
+                        "round": 1,
+                        "game_id": None,
+                        "white": "Player1",
+                        "white_rating": 0,
+                        "black": "Player2",
+                        "black_rating": 0,
+                        "result": "",
+                    }
+                ]
+            },
+        )
+
+    def test_when_the_season_is_inactive_its_pairings_are_not_returned(self):
+        self._pairing(1, "Player1", "Player2")
+        Season.objects.filter(pk=get_season("lone").pk).update(is_active=False)
+        self.assertEqual(self._games(), {"games": []})
