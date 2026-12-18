@@ -8,7 +8,6 @@ import urllib.parse
 from datetime import datetime, timedelta
 
 import reversion
-
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import DatabaseError, transaction
@@ -44,12 +43,8 @@ from heltour.tournament.chatbackend import (
     link,
     ping_mods,
     send_control_message,
-<<<<<<< HEAD
     set_user,
-    userlink_silent
-=======
     userlink_silent,
->>>>>>> 6455da53 (remove pre-python 3.10 typing)
 )
 from heltour.tournament.models import (
     Alternate,
