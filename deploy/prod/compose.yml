@@ -40,7 +40,6 @@ services:
       EMAIL_HOST_PASSWORD_FILE: /run/secrets/heltour_email_host_password
       SLACK_API_TOKEN_FILE: /run/secrets/heltour_slack_api_token
       SLACK_WEBHOOK_URL_FILE: /run/secrets/heltour_slack_webhook
-      GOOGLE_SERVICE_ACCOUNT_KEY_FILE: /run/secrets/heltour_google_service_account
     secrets:
       - heltour_database_url
       - heltour_secret_key
@@ -48,7 +47,6 @@ services:
       - heltour_email_host_password
       - heltour_slack_api_token
       - heltour_slack_webhook
-      - heltour_google_service_account
     volumes:
       - media:/var/lib/heltour/media
     deploy:
@@ -136,6 +134,4 @@ secrets:
   heltour_slack_channel_builder_token:
     external: true
   heltour_slack_webhook:
-    external: true
-  heltour_google_service_account:
     external: true

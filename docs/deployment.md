@@ -89,7 +89,6 @@ Portainer runs `deploy/prod/compose.yml` as a Docker Swarm stack. The stack runs
    | `heltour_slack_api_token` | `SLACK_API_TOKEN` |
    | `heltour_slack_channel_builder_token` | `SLACK_CHANNEL_BUILDER_TOKEN` |
    | `heltour_slack_webhook` | `SLACK_WEBHOOK_URL` |
-   | `heltour_google_service_account` | `GOOGLE_SERVICE_ACCOUNT_KEY`, the service account's JSON key |
 
    Each service in `compose.yml` mounts only the secrets that service uses. A new secret goes in the `secrets` and `environment` of every service that reads it.
 3. Create the Portainer stack from this repository, with branch `main` and path `deploy/prod/compose.yml`. Enable the stack webhook and set these stack variables:
