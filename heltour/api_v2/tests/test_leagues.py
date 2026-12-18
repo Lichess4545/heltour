@@ -143,7 +143,9 @@ class LeagueTestCase(LeagueFixture):
     def _round(self, season: Season, number: int) -> Round:
         return Round.objects.get(season=season, number=number)
 
-    def test_when_a_league_is_shown_it_has_its_rounds_newest_first(self) -> None:
+    def test_when_a_league_is_shown_it_has_its_published_rounds_newest_first(
+        self,
+    ) -> None:
         self.assertEqual(
             self.get_json("/api/v2/leagues/loneleague/"),
             {
@@ -155,16 +157,6 @@ class LeagueTestCase(LeagueFixture):
                 "rated": True,
                 "active": True,
                 "rounds": [
-                    {
-                        "id": self._round(self.newer, 2).pk,
-                        "season": "2",
-                        "number": 2,
-                        "startsAt": 1793577600000,
-                        "endsAt": 1794182400000,
-                        "pairingsPublished": False,
-                        "completed": False,
-                        "active": False,
-                    },
                     {
                         "id": self._round(self.newer, 1).pk,
                         "season": "2",

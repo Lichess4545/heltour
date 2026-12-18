@@ -25,7 +25,10 @@ class RoundsFixture(ApiV2TestCase):
         super().setUpTestData()
         createCommonLeagueData()
         Season.objects.filter(pk=get_season("team").pk).update(is_active=True)
-        Round.objects.filter(pk=get_round("team", 1).pk).update(publish_pairings=True)
+        Round.objects.filter(pk=get_round("team", 1).pk).update(
+            publish_pairings=True, is_completed=True
+        )
+        Round.objects.filter(pk=get_round("team", 2).pk).update(publish_pairings=True)
 
 
 class RoundsTestCase(RoundsFixture):
@@ -33,29 +36,36 @@ class RoundsTestCase(RoundsFixture):
         rounds = self.get_json("/api/v2/leagues/teamleague/rounds/", **query)
         return [round_["number"] for round_ in rounds["rounds"]]
 
-    def test_when_rounds_are_listed_they_are_the_league_rounds(self) -> None:
+    def test_when_rounds_are_listed_they_are_the_published_league_rounds(self) -> None:
         self.assertEqual(
             self.get_json("/api/v2/leagues/teamleague/rounds/"),
             {
                 "rounds": [
                     {
-                        "id": get_round("team", number).pk,
+                        "id": get_round("team", 2).pk,
                         "season": "teamseason",
-                        "number": number,
-                        "pairingsPublished": number == 1,
+                        "number": 2,
+                        "pairingsPublished": True,
                         "completed": False,
-                        "active": number == 1,
-                    }
-                    for number in (3, 2, 1)
+                        "active": True,
+                    },
+                    {
+                        "id": get_round("team", 1).pk,
+                        "season": "teamseason",
+                        "number": 1,
+                        "pairingsPublished": True,
+                        "completed": True,
+                        "active": False,
+                    },
                 ]
             },
         )
 
     def test_when_active_is_true_only_active_rounds_are_listed(self) -> None:
-        self.assertEqual(self._numbers(active="true"), [1])
+        self.assertEqual(self._numbers(active="true"), [2])
 
     def test_when_active_is_false_only_inactive_rounds_are_listed(self) -> None:
-        self.assertEqual(self._numbers(active="false"), [3, 2])
+        self.assertEqual(self._numbers(active="false"), [1])
 
 
 class RoundsErrorTestCase(ShushedApiV2TestCase, RoundsFixture):
@@ -76,9 +86,12 @@ class RoundFixture(ApiV2TestCase):
             black_team=get_team("Team 2"),
             pairing_order=1,
         )
+        Round.objects.filter(number=1).update(publish_pairings=True)
 
-    def _round_path(self, league_type: str, tag: str | None = None) -> str:
-        round_id = get_round(league_type, 1).pk
+    def _round_path(
+        self, league_type: str, tag: str | None = None, number: int = 1
+    ) -> str:
+        round_id = get_round(league_type, number).pk
         return f"/api/v2/leagues/{tag or f'{league_type}league'}/rounds/{round_id}/"
 
 
@@ -126,7 +139,7 @@ class RoundTestCase(RoundFixture):
                 "id": get_round("lone", 1).pk,
                 "season": "loneseason",
                 "number": 1,
-                "pairingsPublished": False,
+                "pairingsPublished": True,
                 "completed": False,
                 "active": False,
                 "pairings": [
@@ -215,11 +228,6 @@ class RoundTestCase(RoundFixture):
         self.assertNotIn("forfeit", pairing)
         self.assertNotIn("scheduledAt", pairing)
 
-    def test_when_pairings_are_unpublished_they_are_still_listed(self) -> None:
-        self._lone_pairing()
-        self.assertFalse(get_round("lone", 1).publish_pairings)
-        self.assertEqual(len(self._pairings("lone")), 1)
-
     def test_when_boards_are_added_the_query_count_stays_the_same(self) -> None:
         path = self._round_path("team")
         self._board(1)
@@ -248,3 +256,6 @@ class RoundErrorTestCase(ShushedApiV2TestCase, RoundFixture):
     def test_when_the_round_is_unknown_it_is_not_found(self) -> None:
         path = "/api/v2/leagues/teamleague/rounds/999999/"
         self.assertEqual(self.status_of(path), 404)
+
+    def test_when_the_round_is_unpublished_it_is_not_found(self) -> None:
+        self.assertEqual(self.status_of(self._round_path("lone", number=2)), 404)

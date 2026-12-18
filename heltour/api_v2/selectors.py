@@ -58,7 +58,8 @@ def round_with_pairings(tag: str, round_id: int) -> RoundWithPairings | None:
 
 def all_rounds() -> QuerySet[Round]:
     return uncached(
-        Round.objects.select_related("season")
+        Round.objects.filter(publish_pairings=True)
+        .select_related("season")
         .annotate(active=ExpressionWrapper(ACTIVE_ROUND, output_field=BooleanField()))
         .order_by("-season__start_date", "-season__id", "-number")
     )
