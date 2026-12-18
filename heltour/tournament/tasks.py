@@ -479,20 +479,20 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                     white_link = userlink_silent(
                         SlackUser(
                             id=game.white.slack_user_id,
-                            lichess_username=game.white.lichess_username,
+                            lichess_username=game.white.lichess_username.lower(),
                         )
                     )
                     black_link = userlink_silent(
                         SlackUser(
                             id=game.black.slack_user_id,
-                            lichess_username=game.black.lichess_username,
+                            lichess_username=game.black.lichess_username.lower(),
                         )
                     )
                     if gamechannel is not None:
                         channel_message(
                             channel=gamechannel.slack_channel,
                             text=(
-                                f"{white_link} vs {black_link}:"
+                                f"{white_link} vs {black_link}: "
                                 f'{link(text="Watch on lichess", url=game.game_link)}'
                             ),
                             topic="Games",

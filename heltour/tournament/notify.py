@@ -724,12 +724,14 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
         'scheduling_channel_link': scheduling.channel_link() if scheduling is not None else '#scheduling'
     }
     white_params = {
+        "opponent": black,
         "opponent_link": black_link,
         'color': 'white',
         'slack_url': dm_link(usernames=[black], userids=[black_id], add_bot=use_mpim),
     }
     white_params.update(common_params)
     black_params = {
+        "opponent": white,
         "opponent_link": white_link,
         'color': 'black',
         "slack_url": dm_link(usernames=[white], userids=[white_id], add_bot=use_mpim),
@@ -1032,7 +1034,7 @@ def mod_request_rejected(instance, **kwargs):
     else:
         review_url = abs_url(reverse('admin:tournament_modrequest_review', args=[instance.pk]))
         message = (
-            f"{userlink_silent(instance.status_changed_by)} rejected a request by "
+            f"{userlink_silent(_slack_user(instance.status_changed_by))} rejected a request by "
             f"{userlink_silent(_slack_user(instance.requester))}: "
             f"{link(url=review_url, text=instance.get_type_display())}"
         )
