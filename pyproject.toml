@@ -49,6 +49,7 @@ zulip = "^0.9.1"
 djangorestframework-stubs = "==3.14.4"
 mypy = "==1.6.1"
 ruff = "==0.17.3"
+ty = "==1.1.0"
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]
@@ -60,6 +61,12 @@ files = ["heltour/api_v2"]
 strict = true
 follow_imports = "silent"
 untyped_calls_exclude = ["heltour.tournament"]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["heltour/api_v2"]
 
 [tool.django-stubs]
 django_settings_module = "heltour.test_settings"

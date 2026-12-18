@@ -59,6 +59,12 @@ devenv shell -- ruff check
 devenv shell -- mypy
 ```
 
+ty is installed for `heltour/api_v2/` as well, and it runs only by hand:
+
+```
+devenv shell -- ty check
+```
+
 ## Contributing
 
 - Read [AI_POLICY.md](AI_POLICY.md) before you open a pull request.

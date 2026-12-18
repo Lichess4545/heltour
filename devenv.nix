@@ -33,6 +33,12 @@ in
     before = [ "devenv:enterShell" ];
   };
 
+  tasks."heltour:ty" = {
+    exec = ''${pkgs.patchelf}/bin/patchelf --set-interpreter ${pkgs.stdenv.cc.bintools.dynamicLinker} "$DEVENV_ROOT/.venv/bin/ty"'';
+    after = [ "devenv:python:poetry" ];
+    before = [ "devenv:enterShell" ];
+  };
+
   services.postgres = {
     enable = true;
 
