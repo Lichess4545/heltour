@@ -775,7 +775,15 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
                          li_msg.format(**black_params))
 
 
-def send_bye_notification(*, type_: chr, player: Player, round_: Round, im_msg: chr, li_subject: chr, li_msg: chr, offset: int=None) -> None:
+def send_bye_notification(
+        *,
+        type_: str,
+        player: Player,
+        round_: Round,
+        im_msg: str,
+        li_subject: str,
+        li_msg: str,
+) -> None:
     season = round_.season
     league = season.league
     setting = PlayerNotificationSetting.get_or_default(
@@ -783,15 +791,24 @@ def send_bye_notification(*, type_: chr, player: Player, round_: Round, im_msg: 
     )
     playername = player.lichess_username.lower()
     params = {
-        "self": playername,
-        "opponent": None,
-        "color": 'black',
-        "slack_url": f"https://lichess4545.slack.com/messages/@{playername}/"
+        "round": round_,
+        "season": season,
+        "league": league,
     }
     if (setting.enable_slack_im or setting.enable_slack_mpim) and im_msg:
-        _message_user(league=league, username=playername, text=im_msg.format(**params))
+        _message_user(
+            league=league,
+            username=playername,
+            text=im_msg.format(**params),
+            userid=player.slack_user_id,
+        )
     if setting.enable_lichess_mail and li_subject and li_msg:
-        _lichess_message(league=league, username=playername, subject=li_subject.format(**params), text=li_msg.format(**params))
+        _lichess_message(
+            league=league,
+            username=playername,
+            subject=li_subject.format(**params),
+            text=li_msg.format(**params),
+        )
 
 
 
@@ -840,12 +857,13 @@ def notify_players_round_start(round_, **kwargs):
         # in theory there should only be one pairings-bye per round
         # but i am not completely certain, so let's loop over that one bye just in case.
         for bye in PlayerBye.objects.filter(
-            round=round_, type="full-point-pairings-bye"
+            round=round_, type="full-point-pairing-bye"
         ):
             msg = (
-                "You have been given a full-point bye for Round {round} in {season}"
-                "due to there being an odd number of players."
-                "If you have any questions, please summon the league mods."
+                "You have been given a full-point bye for Round {round} in {season} "
+                "due to there being an odd number of players.\n"
+                "If you have any questions, please summon the league mods. "
+                "They may be able to find a pairing for you before the end of the round."
             )
             send_bye_notification(
                 type_="round_started",
