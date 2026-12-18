@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-from ckeditor_uploader.widgets import CKEditorUploadingWidget
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -389,7 +388,6 @@ class ContactForm(forms.Form):
 
 class BulkEmailForm(forms.Form):
     subject = forms.CharField(max_length=140)
-    html_content = forms.CharField(max_length=4096, required=True, widget=CKEditorUploadingWidget())
     text_content = forms.CharField(max_length=4096, required=True, widget=forms.Textarea)
     confirm_send = forms.BooleanField()
 

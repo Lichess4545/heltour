@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import TypeVar
 
 from django.db.models import BooleanField, ExpressionWrapper, Model, Q, QuerySet
 
@@ -11,8 +10,6 @@ from heltour.tournament.models import (
     Round,
     TeamPlayerPairing,
 )
-
-Row = TypeVar("Row", bound=Model)
 
 
 @dataclass(frozen=True)

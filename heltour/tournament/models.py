@@ -5,7 +5,7 @@ from collections import defaultdict, namedtuple
 from datetime import UTC, datetime, timedelta
 
 import reversion
-from ckeditor_uploader.fields import RichTextUploadingField
+from django_ckeditor_5.fields import CKEditor5Field
 from django import forms as django_forms
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.sites.models import Site
@@ -2659,7 +2659,7 @@ class LoginToken(_BaseModel):
 # -------------------------------------------------------------------------------
 class Document(_BaseModel):
     name = models.CharField(max_length=255)
-    content = RichTextUploadingField()
+    content = CKEditor5Field("Text", config_name="default")
     allow_editors = models.BooleanField(default=False, verbose_name='Allow designated editors')
     owner = models.ForeignKey(User,
                               limit_choices_to=models.Q(is_staff=True), on_delete=models.PROTECT)
