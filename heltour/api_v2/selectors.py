@@ -112,5 +112,5 @@ def players_linked_to(chat_user_id: str) -> QuerySet[Player]:
 
 
 def uncached(rows: QuerySet[Row]) -> QuerySet[Row]:
-    uncached_rows: QuerySet[Row] = rows.nocache()  # type: ignore[attr-defined]
+    uncached_rows: QuerySet[Row] = rows.nocache()  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     return uncached_rows
