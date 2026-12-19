@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import ANY, call, patch
 
 from django.db.models.signals import post_save
@@ -1046,7 +1047,6 @@ class PairingNotificationsTestCase(TestCase):
         msg = "test"
         player = "player3"
         send_bye_notification(
-            type_=type_,
             player=self.p3,
             round_=self.r1,
             im_msg=msg,
@@ -1088,8 +1088,8 @@ class PairingNotificationsTestCase(TestCase):
             league=self.l,
             username=self.p3.lichess_username.lower(),
             text=(
-                "You have been given a full-point bye for Round "
-                "Test Season - Round 1 in Test Season due to there being "
+                "You have been given a full-point bye for Round 1 "
+                "in Test Season due to there being "
                 "an odd number of players.\nIf you have any questions, "
                 "please summon the league mods. They may be able to find a "
                 "pairing for you before the end of the round."
