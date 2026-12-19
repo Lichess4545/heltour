@@ -41,10 +41,10 @@ class Notifier:
     def ping_mods(self) -> str:
         return self.chat.ping_mods()
 
-    def userlink_ping(self, user: str) -> str:
+    def userlink_ping(self, user: SlackUser) -> str:
         return self.chat.userlink_ping(user)
 
-    def userlink_silent(self, user: str) -> str:
+    def userlink_silent(self, user: SlackUser) -> str:
         return self.chat.userlink_silent(user)
 
     def channel_message(

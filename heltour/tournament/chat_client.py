@@ -1,18 +1,17 @@
-from collections import namedtuple
+from typing import NamedTuple
 
-SlackUser = namedtuple(
-    "SlackUser",
-    [
-        "id",
-        "name_deprecated",
-        "real_name",
-        "display_name",
-        "email",
-        "tz_offset",
-        "lichess_username",
-    ],
-)
-SlackGroup = namedtuple("SlackGroup", ["id", "name"])
+
+class SlackGroup(NamedTuple):
+    id: str=""
+    name: str=""
+
+
+class SlackUser(NamedTuple):
+    id: str=""
+    display_name: str=""
+    email: str=""
+    tz_offset: float=0.0
+    lichess_username: str=""
 
 
 class ChatClient:
@@ -58,10 +57,10 @@ class ChatClient:
     def ping_mods(self) -> str:
         raise NotImplementedError
 
-    def userlink_ping(self, user: str) -> str:
+    def userlink_ping(self, user: SlackUser) -> str:
         raise NotImplementedError
 
-    def userlink_silent(self, user: str) -> str:
+    def userlink_silent(self, user: SlackUser) -> str:
         raise NotImplementedError
 
     def channel_message(
