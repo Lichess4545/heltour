@@ -290,14 +290,6 @@ class RejectModRequestForm(forms.Form):
     response = forms.CharField(required=False, max_length=1024, widget=forms.Textarea)
 
 
-class ImportSeasonForm(forms.Form):
-    spreadsheet_url = forms.CharField(label='Spreadsheet URL', max_length=1023)
-    season_name = forms.CharField(label='Season name', max_length=255)
-    season_tag = forms.SlugField(label='Season tag')
-    rosters_only = forms.BooleanField(required=False, label='Rosters only')
-    exclude_live_pairings = forms.BooleanField(required=False, label='Exclude live pairings')
-
-
 class GeneratePairingsForm(forms.Form):
     overwrite_existing = forms.BooleanField(required=False, label='Overwrite existing pairings')
     run_in_background = forms.BooleanField(required=False, label='Run in background')
