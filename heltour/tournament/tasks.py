@@ -1,6 +1,3 @@
-from __future__ import annotations
-# ^ for annotating unions with | syntax, can be removed once we upgrade to python 3.10+
-
 import json
 import re
 import sys
@@ -9,10 +6,8 @@ import time
 import traceback
 import urllib.parse
 from datetime import datetime, timedelta
-from typing import Dict
 
 import reversion
-
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import DatabaseError, transaction
@@ -49,7 +44,7 @@ from heltour.tournament.chatbackend import (
     ping_mods,
     send_control_message,
     set_user,
-    userlink_silent
+    userlink_silent,
 )
 from heltour.tournament.models import (
     Alternate,
@@ -81,7 +76,7 @@ from heltour.tournament.workflows import RoundTransitionWorkflow
 # see https://lichess.org/api#tag/Broadcasts/operation/broadcastRoundUpdate for game ids
 MAX_GAMES_LICHESS_BROADCAST: int = 100
 
-UsernamesQuerySet = ValuesQuerySet[Player, Dict[str, str]]
+UsernamesQuerySet = ValuesQuerySet[Player, dict[str, str]]
 
 
 def to_usernames(users: UsernamesQuerySet) -> list[str]:

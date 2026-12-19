@@ -1,6 +1,3 @@
-from __future__ import annotations
-# ^ needed for annotating str|None and int|None prior to python 3.10
-
 import json
 import logging
 import time
