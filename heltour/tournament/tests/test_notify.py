@@ -1,4 +1,3 @@
-from datetime import timedelta
 from unittest.mock import ANY, call, patch
 
 from django.db.models.signals import post_save
@@ -1078,7 +1077,6 @@ class PairingNotificationsTestCase(TestCase):
     @patch("heltour.tournament.notify._message_user", autospec=True)
     @patch("heltour.tournament.notify._lichess_message", autospec=True)
     def test_notify_players_round_start(self, lim, mu, mmu, nf):
-        #pp = PlayerPairing.objects.get(pk=self.lp1.pk)
         notify_players_round_start(round_=self.r1)
         mmu.assert_called_once_with(
             league=self.l,
@@ -1101,21 +1099,17 @@ class PairingNotificationsTestCase(TestCase):
             ]
         )
         # sbn importantly not called more than once for non-pairing byes.
-        mu.assert_has_calls(
-            [
-                call(
-                    league=self.l,
-                    username=self.p3.lichess_username.lower(),
-                    text=(
-                        "You have been given a full-point bye for Round "
-                        "Test Season - Round 1 in Test Season due to there being "
-                        "an odd number of players.\nIf you have any questions, "
-                        "please summon the league mods. They may be able to find a "
-                        "pairing for you before the end of the round."
-                    ),
-                    userid="",
-                )
-             ]
+        mu.assert_called_once_with(
+            league=self.l,
+            username=self.p3.lichess_username.lower(),
+            text=(
+                "You have been given a full-point bye for Round "
+                "Test Season - Round 1 in Test Season due to there being "
+                "an odd number of players.\nIf you have any questions, "
+                "please summon the league mods. They may be able to find a "
+                "pairing for you before the end of the round."
+            ),
+            userid="",
         )
 
 

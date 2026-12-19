@@ -777,7 +777,6 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
 
 def send_bye_notification(
         *,
-        type_: str,
         player: Player,
         round_: Round,
         im_msg: str,
@@ -791,9 +790,9 @@ def send_bye_notification(
     )
     playername = player.lichess_username.lower()
     params = {
-        "round": round_,
-        "season": season,
-        "league": league,
+        "round": round_.number,
+        "season": season.name,
+        "league": league.name,
     }
     if (setting.enable_slack_im or setting.enable_slack_mpim) and im_msg:
         _message_user(
@@ -866,7 +865,6 @@ def notify_players_round_start(round_, **kwargs):
                 "They may be able to find a pairing for you before the end of the round."
             )
             send_bye_notification(
-                type_="round_started",
                 player=bye.player,
                 round_=round_,
                 im_msg=msg,
