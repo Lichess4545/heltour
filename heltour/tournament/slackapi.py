@@ -1,5 +1,4 @@
 import logging
-from collections import namedtuple
 from time import sleep
 
 import requests
@@ -7,16 +6,9 @@ import reversion
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from heltour.tournament.chat_client import ChatClient
+from heltour.tournament.chat_client import ChatClient, SlackGroup, SlackUser
 
 logger = logging.getLogger(__name__)
-
-
-SlackUser = namedtuple(
-    "SlackUser",
-    ["id", "name_deprecated", "real_name", "display_name", "email", "tz_offset", "lichess_username"],
-)
-SlackGroup = namedtuple("SlackGroup", ["id", "name"])
 
 
 class SlackClient(ChatClient):
@@ -126,10 +118,10 @@ class SlackClient(ChatClient):
     def ping_mods(self) -> str:
         return f"@{settings.SLACK_LISTENING_BOT} summon mods"
 
-    def userlink_ping(self, user: str) -> str:
-        return f"<@{user}>"
+    def userlink_ping(self, user: SlackUser) -> str:
+        return f"<@{user.lichess_username}>"
 
-    def userlink_silent(self, user: str) -> str:
+    def userlink_silent(self, user: SlackUser) -> str:
         return self.userlink_ping(user)
 
     def channel_message(
@@ -241,8 +233,6 @@ class SlackClient(ChatClient):
         m = json["user"]
         return SlackUser(
             m["id"],
-            m.get("name"),
-            m["profile"].get("real_name"),
             m["profile"].get("display_name"),
             m["profile"].get("email", ""),
             m.get("tz_offset"),
@@ -258,8 +248,6 @@ class SlackClient(ChatClient):
         return [
             SlackUser(
                 m["id"],
-                m.get("name"),
-                m["profile"].get("real_name"),
                 m["profile"].get("display_name"),
                 m["profile"].get("email", ""),
                 m.get("tz_offset"),

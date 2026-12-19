@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from heltour import settings
 from heltour.tournament import lichessapi, signals
+from heltour.tournament.chat_client import SlackUser
 from heltour.tournament.chatbackend import (
     bold,
     channel_message,
@@ -89,7 +90,7 @@ def league_comment(league, comment, **kwargs):
     admin_url = abs_url(
         reverse('admin:%s_%s_change' % (obj._meta.app_label, obj._meta.model_name), args=[obj.pk]))
     message = (
-        f"{userlink_silent(comment.user_name)} commented on {comment.content_type.name} "
+        f"{userlink_silent(_slack_user(comment.user_name))} commented on {comment.content_type.name} "
         f"{link(text=obj, url=admin_url)}:\n> {comment.comment}"
     )
     if league.get_leaguesetting().notify_for_comments:
@@ -114,7 +115,7 @@ def registration_saved(instance, created, **kwargs):
     )
     pending_text = f"{reg_count} pending"
     message = (
-        f"{userlink_silent(instance.lichess_username)} ({instance.rating}) has "
+        f"{userlink_silent(_slack_user(instance))} ({instance.rating}) has "
         f'{link(text="registered", url=reg_url)} for {league.name}. '
         f"{link(text=pending_text, url=list_url)}"
     )
@@ -159,9 +160,10 @@ def pairing_forfeit_changed(instance, **kwargs):
     if round_ is None:
         return
     league = round_.season.league
-    white = instance.white.lichess_username.lower() if instance.white is not None else '?'
-    black = instance.black.lichess_username.lower() if instance.black is not None else '?'
-    message = f'{userlink_silent(white)} vs {userlink_silent(black)} {instance.result or "*"}'
+    message = (
+        f"{userlink_silent(_slack_user(instance.white))} vs "
+        f'{userlink_silent(_slack_user(instance.black))} {instance.result or "*"}'
+    )
     if league.get_leaguesetting().notify_for_forfeits:
         _send_notification('mod', league, message)
 
@@ -213,8 +215,8 @@ def notify_mods_unscheduled(round_, **kwargs):
         message = f"{round_} - All games are scheduled."
     else:
         pairing_strs = (
-            f"{userlink_silent(p.white.lichess_username.lower())} vs "
-            f"{userlink_silent(p.black.lichess_username.lower())}"
+            f"{userlink_silent(_slack_user(p.white))} vs "
+            f"{userlink_silent(_slack_user(p.black))}"
             for p in unscheduled_pairings
         )
         message = '%s - The following games are unscheduled: %s' % (round_, ', '.join(pairing_strs))
@@ -229,8 +231,8 @@ def notify_mods_no_result(round_, **kwargs):
         message = f"{round_} - All games have results."
     else:
         pairing_strs = (
-            f"{userlink_silent(p.white.lichess_username.lower())} vs "
-            f"{userlink_silent(p.black.lichess_username.lower())}"
+            f"{userlink_silent(_slack_user(p.white))} vs "
+            f"{userlink_silent(_slack_user(p.black))}"
             for p in no_result_pairings
         )
         message = '%s - The following games are missing results: %s' % (
@@ -360,7 +362,7 @@ def alternate_search_started(season, team, board_number, round_, **kwargs):
         )
         _message_user(
             league=league,
-            username=_slack_user(player),
+            username=_slack_user(player).lichess_username,
             text=message_to_replaced_player,
             userid=player.slack_user_id,
         )
@@ -377,7 +379,7 @@ def alternate_search_started(season, team, board_number, round_, **kwargs):
             )
             _message_user(
                 league=league,
-                username=_slack_user(opponent),
+                username=_slack_user(opponent).lichess_username,
                 text=message_to_opponent,
                 userid=opponent.slack_user_id,
             )
@@ -471,14 +473,14 @@ def alternate_assigned(season, alt_assignment, **kwargs):
 
 def _pairing_text_tz() -> str:
     return(
-        f'{userlink_silent("{white}")} ({italic("white pieces")}, {{white_tz}}) vs '
-        f'{userlink_silent("{black}")} ({italic("black pieces")}, {{black_tz}})\n'
+        f'{{white_link}} ({italic("white pieces")}, {{white_tz}}) vs '
+        f'{{black_link}} ({italic("black pieces")}, {{black_tz}})\n'
     )
 
 def _pairing_text() -> str:
     return(
-        f'{userlink_silent("{white}")} ({italic("white pieces")}) vs '
-        f'{userlink_silent("{black}")} ({italic("black pieces")})\n'
+        f'{{white_link}} ({italic("white pieces")}) vs '
+        f'{{black_link}} ({italic("black pieces")})\n'
     )
 
 
@@ -499,7 +501,7 @@ def _notify_alternate_and_opponent(league, aa):
         )
         _message_user(
             league=league,
-            username=_slack_user(aa.player),
+            username=_slack_user(aa.player).lichess_username,
             text=message_to_alternate,
             userid=aa.player.slack_user_id,
         )
@@ -516,7 +518,7 @@ def _notify_alternate_and_opponent(league, aa):
         )
         _message_user(
             league=league,
-            username=_slack_user(aa.player),
+            username=_slack_user(aa.player).lichess_username,
             text=message_to_alternate,
             userid=aa.player.slack_user_id,
         )
@@ -533,7 +535,7 @@ def _notify_alternate_and_opponent(league, aa):
         )
         _message_user(
             league=league,
-            username=_slack_user(aa.player),
+            username=_slack_user(aa.player).lichess_username,
             text=message_to_alternate,
             userid=aa.player.slack_user_id,
         )
@@ -548,7 +550,7 @@ def _notify_alternate_and_opponent(league, aa):
     )
     _message_user(
         league=league,
-        username=_slack_user(aa.player),
+        username=_slack_user(aa.player).lichess_username,
         text=message_to_alternate,
         userid=aa.player.slack_user_id,
     )
@@ -576,16 +578,19 @@ def _notify_alternate_and_opponent(league, aa):
         )
     _message_user(
         league=league,
-        username=_slack_user(opponent),
+        username=_slack_user(opponent).lichess_username,
         text=message_to_opponent,
         userid=opponent.slack_user_id,
     )
 
     # Send configured notifications
-    im_msg = 'You have been paired for Round {round} in {season}.\n' \
-             + _pairing_text_tz() \
-             + f'Send a direct message to your opponent, {userlink_silent("{opponent}")}, as soon as possible.\n' \
-             + 'When you have agreed on a time, post it in {scheduling_channel_link}.'
+    im_msg = (
+        'You have been paired for Round {round} in {season}.\n'
+        f"{_pairing_text_tz()}"
+        "Send a direct message to your opponent, "
+        f'{{opponent_link}}, as soon as possible.\n'
+        'When you have agreed on a time, post it in {scheduling_channel_link}.'
+    )
 
     mp_msg = 'You have been paired for Round {round} in {season}.\n' \
              + _pairing_text_tz() \
@@ -622,7 +627,7 @@ def alternate_needed(alternate, round_, response_time, accept_url, decline_url, 
     )
     _message_user(
         league=league,
-        username=_slack_user(player),
+        username=_slack_user(player).lichess_username,
         text=message,
         userid=player.slack_user_id,
     )
@@ -637,7 +642,7 @@ def alternate_needed(alternate, round_, response_time, accept_url, decline_url, 
         )
         _lichess_message(
             league=league,
-            username=_slack_user(player),
+            username=_slack_user(player).lichess_username,
             subject=li_subject,
             text=li_msg
         )
@@ -654,7 +659,7 @@ def alternate_spots_filled(alternate, response_time, **kwargs):
         message = 'All available alternate spots have now been filled. You\'ll be notified again if another spot opens.'
     _message_user(
         league=league,
-        username=_slack_user(alternate.season_player),
+        username=_slack_user(alternate.season_player).lichess_username,
         text=message,
         userid=alternate.season_player.player.slack_user_id,
     )
@@ -687,20 +692,27 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
     white_id = pairing.white.slack_user_id
     black_id = pairing.black.slack_user_id
 
-    white_setting = PlayerNotificationSetting.get_or_default(player=pairing.white, type=type_,
-                                                             league=league, offset=offset)
-    black_setting = PlayerNotificationSetting.get_or_default(player=pairing.black, type=type_,
-                                                             league=league, offset=offset)
+    white_setting = PlayerNotificationSetting.get_or_default(
+        player=pairing.white, type=type_, league=league, offset=offset
+    )
+    black_setting = PlayerNotificationSetting.get_or_default(
+        player=pairing.black, type=type_, league=league, offset=offset
+    )
     use_mpim = bool(
         white_setting.enable_slack_mpim and black_setting.enable_slack_mpim and mp_msg
     )
     send_to_white = player is None or player == pairing.white
     send_to_black = player is None or player == pairing.black
 
+    white_link = userlink_silent(_slack_user(pairing.white))
+    black_link = userlink_silent(_slack_user(pairing.black))
+
     common_params = {
         "white": white,
+        "white_link": white_link,
         'white_tz': pairing.white.timezone_str,
         "black": black,
+        "black_link": black_link,
         'black_tz': pairing.black.timezone_str,
         'round': round_.number,
         'season': season.name,
@@ -712,15 +724,15 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
         'scheduling_channel_link': scheduling.channel_link() if scheduling is not None else '#scheduling'
     }
     white_params = {
-        "self": white,
         "opponent": black,
+        "opponent_link": black_link,
         'color': 'white',
         'slack_url': dm_link(usernames=[black], userids=[black_id], add_bot=use_mpim),
     }
     white_params.update(common_params)
     black_params = {
-        "self": black,
         "opponent": white,
+        "opponent_link": white_link,
         'color': 'black',
         "slack_url": dm_link(usernames=[white], userids=[white_id], add_bot=use_mpim),
     }
@@ -763,11 +775,13 @@ def send_pairing_notification(type_, pairing, im_msg, mp_msg, li_subject, li_msg
 
 @receiver(signals.notify_players_round_start, dispatch_uid='heltour.tournament.notify')
 def notify_players_round_start(round_, **kwargs):
-    im_msg = 'You have been paired for Round {round} in {season}.\n' \
-             + _pairing_text_tz() \
-             + f'Send a direct message to your opponent, {userlink_silent("{opponent}")}' \
-             + ', within {contact_period}.\n' \
-             + 'When you have agreed on a time, post it in {scheduling_channel_link}.'
+    im_msg = (
+        'You have been paired for Round {round} in {season}.\n'
+        f"{_pairing_text_tz()}"
+        "Send a direct message to your opponent, "
+        "{opponent_link}, within {contact_period}.\n"
+        "When you have agreed on a time, post it in {scheduling_channel_link}."
+    )
 
     mp_msg = 'You have been paired for Round {round} in {season}.\n' \
              + _pairing_text_tz() \
@@ -805,11 +819,13 @@ def notify_players_round_start(round_, **kwargs):
 
 @receiver(signals.notify_players_late_pairing, dispatch_uid='heltour.tournament.notify')
 def notify_players_late_pairing(round_, pairing, **kwargs):
-    im_msg = 'You have been paired for Round {round} in {season}.\n' \
-             + _pairing_text_tz() \
-             + f'Send a direct message to your opponent, {userlink_silent("{opponent}")}, ' \
-             + 'within {contact_period}.\n' \
-             + 'When you have agreed on a time, post it in {scheduling_channel_link}.'
+    im_msg = (
+        'You have been paired for Round {round} in {season}.\n'
+        f"{_pairing_text_tz()}"
+        "Send a direct message to your opponent, "
+        "{opponent_link}, within {contact_period}.\n"
+        "When you have agreed on a time, post it in {scheduling_channel_link}."
+    )
 
     mp_msg = 'You have been paired for Round {round} in {season}.\n' \
              + _pairing_text_tz() \
@@ -1003,7 +1019,7 @@ def mod_request_approved(instance, **kwargs):
         message += ' %s' % instance.response
     _message_user(
         league=instance.season.league,
-        username=_slack_user(instance.requester),
+        username=_slack_user(instance.requester).lichess_username,
         text=message,
         userid=instance.requester.slack_user_id,
     )
@@ -1018,7 +1034,7 @@ def mod_request_rejected(instance, **kwargs):
     else:
         review_url = abs_url(reverse('admin:tournament_modrequest_review', args=[instance.pk]))
         message = (
-            f"{userlink_silent(instance.status_changed_by)} rejected a request by "
+            f"{userlink_silent(_slack_user(instance.status_changed_by))} rejected a request by "
             f"{userlink_silent(_slack_user(instance.requester))}: "
             f"{link(url=review_url, text=instance.get_type_display())}"
         )
@@ -1030,7 +1046,7 @@ def mod_request_rejected(instance, **kwargs):
         message += ' %s' % instance.response
     _message_user(
         league=instance.season.league,
-        username=_slack_user(instance.requester),
+        username=_slack_user(instance.requester).lichess_username,
         text=message,
         userid=instance.requester.slack_user_id,
     )
@@ -1058,7 +1074,7 @@ def notify_unresponsive(round_, player, punishment, allow_continue, pairing, **k
         )
     _message_user(
         league=league,
-        username=_slack_user(player),
+        username=_slack_user(player).lichess_username,
         text=message,
         userid=player.slack_user_id,
     )
@@ -1089,7 +1105,7 @@ def notify_scheduling_draw_claim(round_, player, **kwargs):
         "Please provide reasons and a screenshot of the conversation with your opponent.")
     _message_user(
         league=league,
-        username=_slack_user(player),
+        username=_slack_user(player).lichess_username,
         text=message,
         userid=player.slack_user_id,
     )
@@ -1108,7 +1124,7 @@ def notify_opponent_unresponsive(round_, player, opponent, pairing, **kwargs):
         )
         _message_user(
             league=league,
-            username=_slack_user(player),
+            username=_slack_user(player).lichess_username,
             text=message,
             userid=player.slack_user_id,
         )
@@ -1127,7 +1143,7 @@ def notify_noshow(round_, player, opponent, **kwargs):
     )
     _message_user(
         league=league,
-        username=_slack_user(player),
+        username=_slack_user(player).lichess_username,
         text=message,
         userid=player.slack_user_id,
     )
@@ -1154,7 +1170,7 @@ def notify_noshow_claim(round_, player, punishment, allow_continue, **kwargs):
         )
     _message_user(
         league=league,
-        username=_slack_user(player),
+        username=_slack_user(player).lichess_username,
         text=message,
         userid=player.slack_user_id,
     )
@@ -1167,8 +1183,10 @@ def notify_mods_unresponsive(round_, warnings, yellows, reds, **kwargs):
 
     def list_str(players):
         if players:
-            users = sorted((_slack_user(p) for p in players))
-            return ", ".join((userlink_silent(u) for u in users))
+            users = sorted(
+                (_slack_user(p) for p in players), key=lambda u: u.lichess_username
+            )
+            return ", ".join(userlink_silent(u) for u in users)
         else:
             return '(no players)'
 
@@ -1192,14 +1210,23 @@ def slack_account_linked(lichess_username, slack_user_id, **kwargs):
     )
 
 
-def _slack_user(obj):
+def _slack_user(obj) -> SlackUser:
+    username = "?"
+    slack_id = ""
+    if hasattr(obj, "player"):
+        return SlackUser(
+            id=obj.player.slack_user_id,
+            lichess_username=obj.player.lichess_username.lower(),
+        )
     if obj is None:
-        return '?'
-    if hasattr(obj, 'player'):
-        return obj.player.lichess_username.lower()
-    if hasattr(obj, 'lichess_username'):
-        return obj.lichess_username.lower()
-    return str(obj).lower()
+        return SlackUser(lichess_username="?")
+    if hasattr(obj, "lichess_username"):
+        username = obj.lichess_username.lower()
+    else:
+        username = str(obj).lower()
+    if hasattr(obj, "slack_user_id"):
+        slack_id = obj.slack_user_id
+    return SlackUser(id=slack_id, lichess_username=username)
 
 
 def _captains_ping(team, round_):
