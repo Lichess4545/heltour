@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import call, patch
+from unittest.mock import ANY, call, patch
 
 from django.db.models.signals import post_save
 from django.test import TestCase
@@ -16,6 +16,7 @@ from heltour.tournament.models import (
     LonePlayerPairing,
     Player,
     PlayerAvailability,
+    PlayerBye,
     PlayerLateRegistration,
     PlayerPairing,
     PlayerWithdrawal,
@@ -54,6 +55,7 @@ from heltour.tournament.notify import (
     pairings_generated,
     player_account_status_changed,
     registration_saved,
+    send_bye_notification,
     send_pairing_notification,
     starting_round_transition,
     withdrawal_saved,
@@ -1007,29 +1009,108 @@ class OtherNotifications(TestCase):
         )
 
 
+@patch(
+    "heltour.tournament.chatbackend.notifier",
+    return_value=FakeChatClient(),
+    autospec=True,
+)
 class PairingNotificationsTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         createCommonLeagueData()
         cls.l = get_league("lone")
-        p1 = get_player("Player1")
-        p2 = get_player("Player2")
+        cls.l.enable_notifications = True
+        cls.l.save()
+        cls.p1 = get_player("Player1")
+        cls.p2 = get_player("Player2")
+        cls.p3 = get_player("Player3")
+        p4 = get_player("Player4")
+        p5 = get_player("Player5")
+        p6 = get_player("Player6")
         cls.r1 = get_round("lone", round_number=1)
+        cls.r1.publish_pairings = True
+        with Shush():
+            cls.r1.save()
         cls.lp1 = LonePlayerPairing.objects.create(
-            white=p1,
-            black=p2,
+            white=cls.p1,
+            black=cls.p2,
             round=cls.r1,
             pairing_order=1,
             scheduled_time=timezone.now(),
         )
         LeagueSetting.objects.filter(league=cls.l).update(start_games=True)
+        PlayerBye.objects.create(
+            round=cls.r1, type="full-point-pairing-bye", player=cls.p3
+        )
+        PlayerBye.objects.create(round=cls.r1, type="full-point-bye", player=p4)
+        PlayerBye.objects.create(round=cls.r1, type="half-point-bye", player=p5)
+        PlayerBye.objects.create(round=cls.r1, type="zero-point-bye", player=p6)
 
     @patch("heltour.tournament.notify.send_pairing_notification")
-    def test_notify_scheduled_game(self, pn):
+    def test_notify_scheduled_game(self, pn, nf):
         notify_players_game_scheduled(pairing=self.lp1, round_=self.r1)
         self.assertTrue(pn.called)
         self.assertEqual(pn.call_args.kwargs["type_"], "game_scheduled")
         self.assertEqual(pn.call_args.kwargs["pairing"], self.lp1)
+
+    @patch("heltour.tournament.notify._message_user", autospec=True)
+    @patch("heltour.tournament.notify._lichess_message", autospec=True)
+    def test_bye_notification(self, lim, mu, nf):
+        type_ = "round_started"
+        subj = "li-subject"
+        limsg = "li-test"
+        msg = "test"
+        player = "player3"
+        send_bye_notification(
+            player=self.p3,
+            round_=self.r1,
+            im_msg=msg,
+            li_subject=subj,
+            li_msg=limsg,
+        )
+        lim.assert_called_once_with(
+            league=self.l, username=player, subject=subj, text=limsg
+        )
+        mu.assert_called_once_with(league=self.l, username=player, text=msg, userid="")
+
+    @patch("heltour.tournament.notify._message_multiple_users", autospec=True)
+    @patch("heltour.tournament.notify._message_user", autospec=True)
+    @patch("heltour.tournament.notify._lichess_message", autospec=True)
+    def test_notify_players_round_start(self, lim, mu, mmu, nf):
+        notify_players_round_start(round_=self.r1)
+        mmu.assert_called_once_with(
+            league=self.l,
+            usernames=[
+                self.p1.lichess_username.lower(), self.p2.lichess_username.lower()
+            ],
+            text=ANY,
+            userids=["", ""],
+        )
+        lim.assert_has_calls(
+            [
+                call(self.l, self.p1.lichess_username.lower(), ANY, ANY),
+                call(self.l, self.p2.lichess_username.lower(), ANY, ANY),
+                call(
+                    league=self.l,
+                    username=self.p3.lichess_username.lower(),
+                    subject=ANY,
+                    text=ANY,
+                ),
+            ]
+        )
+        # sbn importantly not called more than once for non-pairing byes.
+        mu.assert_called_once_with(
+            league=self.l,
+            username=self.p3.lichess_username.lower(),
+            text=(
+                "You have been given a full-point bye for Round 1 "
+                "in Test Season due to there being "
+                "an odd number of players.\nIf you have any questions, "
+                "please summon the league mods. They may be able to find a "
+                "pairing for you before the end of the round."
+            ),
+            userid="",
+        )
 
 
 @patch(
