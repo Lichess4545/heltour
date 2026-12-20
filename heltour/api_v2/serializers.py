@@ -1,7 +1,9 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, TypeVar
 
+from django.conf import settings
 from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnDict
@@ -21,6 +23,8 @@ from heltour.tournament.models import (
     get_gamelink_from_gameid,
     result_is_forfeit,
 )
+
+ZULIP_USER_ID = re.compile(r"[1-9][0-9]*")
 
 Instance = TypeVar("Instance")
 Pairing = TypeVar("Pairing", bound=PlayerPairing)
@@ -49,6 +53,17 @@ class EmailSerializer(serializers.Serializer[None]):
         if not normalized:
             raise serializers.ValidationError("Enter a valid email address.")
         return normalized
+
+
+class ChatUserIdSerializer(serializers.Serializer[None]):
+    chatUserId = serializers.CharField(max_length=255)
+
+    def validate_chatUserId(self, chat_user_id: str) -> str:
+        if settings.USE_CHATBACKEND == "zulip" and not ZULIP_USER_ID.fullmatch(
+            chat_user_id
+        ):
+            raise serializers.ValidationError("Enter a Zulip user id.")
+        return chat_user_id
 
 
 class LeagueSerializer(WithoutNullsSerializer[League]):
@@ -114,6 +129,17 @@ class UserSerializer(WithoutNullsSerializer[Player]):
 
     def user_id(self, player: Player) -> str:
         return player.lichess_username.lower()
+
+
+class PlayersSerializer(serializers.Serializer[QuerySet[Player]]):
+    players = UserSerializer(many=True, source="*")
+
+
+class ChatAccountSerializer(UserSerializer):
+    chatUserId = serializers.SerializerMethodField(method_name="chat_user_id")
+
+    def chat_user_id(self, player: Player) -> str | None:
+        return player.slack_user_id or None
 
 
 class SideSerializer(WithoutNullsSerializer[Side]):

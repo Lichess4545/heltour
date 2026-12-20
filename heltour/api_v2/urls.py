@@ -14,6 +14,16 @@ urlpatterns = [
         name="round",
     ),
     path(
+        "players/<slug:lichess_username>/chat-account/",
+        views.ChatAccountView.as_view(),
+        name="chat_account",
+    ),
+    path(
+        "players/by-chat-user/<str:chat_user_id>/",
+        views.PlayersByChatUserView.as_view(),
+        name="players_by_chat_user",
+    ),
+    path(
         "players/by-email/",
         views.PlayerByEmailView.as_view(),
         name="player_by_email",

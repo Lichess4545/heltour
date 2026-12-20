@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from django.contrib.auth.models import Group, Permission
@@ -52,6 +53,22 @@ class ApiV2TestCase(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         return response.json()
+
+    def status_and_json_of(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, str] | None = None,
+        api_key: ApiKey | None = None,
+    ) -> tuple[int, Any]:
+        response = self.client.generic(
+            method,
+            path,
+            "" if body is None else json.dumps(body),
+            content_type="application/json",
+            headers=self.authorization(api_key),
+        )
+        return response.status_code, response.json() if response.content else None
 
 
 class ShushedApiV2TestCase(ApiV2TestCase):

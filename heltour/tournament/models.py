@@ -911,6 +911,7 @@ class Player(_BaseModel):
             ('link_slack', 'Can manually link slack accounts'),
             ('dox', 'Can see player emails'),
             ('find_player_by_email', 'Can find a player by email'),
+            ('link_chat_account', "Can link a player's chat account"),
         )
 
     def __init__(self, *args, **kwargs):
