@@ -4,6 +4,34 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.8.0 — 2026-12-20
+
+### Features
+
+- **api**: support email lookup endpoints for account linking by arboters ([#831](https://github.com/Lichess4545/heltour/pull/831)) ([e6b4beb](https://github.com/Lichess4545/heltour/commit/e6b4bebd85237b192c8c1fc3aedf0c40c45877fc))
+- zulip ([#830](https://github.com/Lichess4545/heltour/pull/830)) ([fe36afa](https://github.com/Lichess4545/heltour/commit/fe36afadf894a58d2d4b925dedaa88b352560ac1))
+- move team generation to a celery task ([#771](https://github.com/Lichess4545/heltour/pull/771)) ([68f6628](https://github.com/Lichess4545/heltour/commit/68f66282ee0cbf675eb3416d8ecb7c5d8be6cf43))
+- log post-data ([#717](https://github.com/Lichess4545/heltour/pull/717)) ([04eebc3](https://github.com/Lichess4545/heltour/commit/04eebc307b5a319f7c7d082f50bf08c061914de1))
+- notify mods on availability changes ([#780](https://github.com/Lichess4545/heltour/pull/780)) ([2d443b4](https://github.com/Lichess4545/heltour/commit/2d443b42d3c0325cc2bf04463bab0af23b759341))
+- use id instead of name for userlinks where easily possible ([#839](https://github.com/Lichess4545/heltour/pull/839)) ([b2d6ecd](https://github.com/Lichess4545/heltour/commit/b2d6ecd5291a7923eb048e9e10227986e6baadce))
+- send a notification for pairing byes ([#781](https://github.com/Lichess4545/heltour/pull/781)) ([1c41372](https://github.com/Lichess4545/heltour/commit/1c413725a5511c188a89db6d6e306badcaf1b819))
+- **api**: read and link players' chat accounts in api v2 ([#841](https://github.com/Lichess4545/heltour/pull/841)) ([1e7d90a](https://github.com/Lichess4545/heltour/commit/1e7d90a00f0f78b952462fd57e01f16c9d3c8329))
+
+### Fixes
+
+- shush test output ([#827](https://github.com/Lichess4545/heltour/pull/827)) ([553ac49](https://github.com/Lichess4545/heltour/commit/553ac4968f82ae6bb862666901a87a347e5e4fc3))
+- send dev celery tasks to the queue the worker consumes ([#837](https://github.com/Lichess4545/heltour/pull/837)) ([0964d6c](https://github.com/Lichess4545/heltour/commit/0964d6cfe5b82b8640600b0c02054c03f34f61ef))
+- in tests, mock all the chat stuff, everywhere ([#829](https://github.com/Lichess4545/heltour/pull/829)) ([4608d7b](https://github.com/Lichess4545/heltour/commit/4608d7babfa78ee4bdd98d10508adec16f5e42fd))
+- bug in automod tests ([#778](https://github.com/Lichess4545/heltour/pull/778)) ([9e4f0b4](https://github.com/Lichess4545/heltour/commit/9e4f0b49686bb31a724a2d099fc15896eae9cd9f))
+- reproducibly create team channels ([#696](https://github.com/Lichess4545/heltour/pull/696)) ([55f2b1b](https://github.com/Lichess4545/heltour/commit/55f2b1b288fd660f72f11a30d115235fad0ead09))
+- remove spreadsheet.py ([#833](https://github.com/Lichess4545/heltour/pull/833)) ([7cf0de0](https://github.com/Lichess4545/heltour/commit/7cf0de0cb905062d717063cea4053e883df3e550))
+- remove pre-python 3.10 typing ([#828](https://github.com/Lichess4545/heltour/pull/828)) ([914ebd5](https://github.com/Lichess4545/heltour/commit/914ebd5567ec42c0a90d80fa89aca9da86db5455))
+
+### Tooling
+
+- **deploy**: deploy production 2.7.0 ([fd85c1c](https://github.com/Lichess4545/heltour/commit/fd85c1cbd7fa0a4bb1249120b040e3154dd28fb6))
+- **deps**: bump pyasn1 from 0.6.4 to 0.6.5 ([#817](https://github.com/Lichess4545/heltour/pull/817)) ([9443622](https://github.com/Lichess4545/heltour/commit/9443622e1373aea09388c94d5e0450e661eb7eac))
+
 ## v2.7.0 — 2026-11-09
 
 ### Features
@@ -100,13 +128,8 @@ edit made here is lost — edit the commit messages instead.
 
 ### Features
 
-- when registering, try to guesstimate whether forcing a profile update makes sense ([#772](https://github.com/Lichess4545/heltour/pull/772)) ([34ea3c7](https://github.com/Lichess4545/heltour/commit/34ea3c78d53b20216796ac3d0f38b36432a58f13))
-
-## v2.2.0 — 2026-10-09
-
-### Features
-
 - make the get_roster api public ([#773](https://github.com/Lichess4545/heltour/pull/773)) ([f864f67](https://github.com/Lichess4545/heltour/commit/f864f6770962d2a150c36a8c471363bbb1fa9f70))
+- when registering, try to guesstimate whether forcing a profile update makes sense ([#772](https://github.com/Lichess4545/heltour/pull/772)) ([34ea3c7](https://github.com/Lichess4545/heltour/commit/34ea3c78d53b20216796ac3d0f38b36432a58f13))
 
 ### Documentation
 
