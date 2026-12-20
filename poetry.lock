@@ -624,6 +624,22 @@ celery = ">=5.2.7,<6.0"
 Django = ">=3.2.25"
 
 [[package]]
+name = "django-ckeditor"
+version = "6.7.4"
+description = "Django admin CKEditor integration."
+optional = false
+python-versions = ">=3.8"
+groups = ["main"]
+files = [
+    {file = "django_ckeditor-6.7.4-py3-none-any.whl", hash = "sha256:58905df64a29ec2b8a9b0de85f31ddec796e808a5d1860d7ba27edc1421e28be"},
+    {file = "django_ckeditor-6.7.4.tar.gz", hash = "sha256:7e2095458cf617f8a3a03cb941a82a3654ebb7eb63230daeffcce6dbebcf5d9d"},
+]
+
+[package.dependencies]
+Django = ">=4.0"
+django-js-asset = ">=2.0"
+
+[[package]]
 name = "django-ckeditor-5"
 version = "0.2.20"
 description = "CKEditor 5 for Django."
@@ -718,6 +734,24 @@ groups = ["main"]
 files = [
     {file = "django_impersonate-1.9.5.tar.gz", hash = "sha256:1a77459b9174bf2cbe054c03088ed78718211ff9e91e172890f7500ab0385128"},
 ]
+
+[[package]]
+name = "django-js-asset"
+version = "5.0.0"
+description = "script tag with additional attributes for django.forms.Media"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "django_js_asset-5.0.0-py3-none-any.whl", hash = "sha256:d8de7e074dc8fa87e9354e642c0d78238f8967752a4617c2a2b9df752a86f5bf"},
+    {file = "django_js_asset-5.0.0.tar.gz", hash = "sha256:06ce0ab4746575ac62e3b91f1a6a5457e8bec8adbce44eb831074bf80d67ab40"},
+]
+
+[package.dependencies]
+django = ">=4.2"
+
+[package.extras]
+tests = ["coverage"]
 
 [[package]]
 name = "django-redis"
@@ -2129,4 +2163,4 @@ typing_extensions = ">=4.5.0"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "67509376959a213498681e55f8752e52a4e81174dda1b88e3bf7ab3de639ba72"
+content-hash = "b56f67dce4d956e5756c10b3521043b6d976065c598309da7e825fddb5266974"
