@@ -1,4 +1,4 @@
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound
@@ -7,13 +7,16 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from heltour.api_v2 import selectors
-from heltour.api_v2.permissions import CanFindPlayersByEmail
+from heltour.api_v2 import selectors, services
+from heltour.api_v2.permissions import CanFindPlayersByEmail, CanLinkChatAccounts
 from heltour.api_v2.serializers import (
     ActiveQuerySerializer,
+    ChatAccountSerializer,
+    ChatUserIdSerializer,
     EmailSerializer,
     LeaguesSerializer,
     LeagueWithRoundsSerializer,
+    PlayersSerializer,
     RoundsSerializer,
     RoundWithPairingsSerializer,
     UserSerializer,
@@ -66,6 +69,47 @@ class PlayerByEmailView(APIView):
         except Player.MultipleObjectsReturned as ambiguous:
             raise Ambiguous from ambiguous
         return Response(UserSerializer(player).data)
+
+
+class ChatAccountView(APIView):
+    permission_classes = (IsAuthenticated, CanLinkChatAccounts)
+
+    def get(self, request: Request, lichess_username: str) -> Response:
+        player = found(selectors.player(lichess_username))
+        return Response(ChatAccountSerializer(player).data)
+
+    def put(self, request: Request, lichess_username: str) -> Response:
+        chat_user_id = chat_user_id_in(request.data)
+        player = services.link_chat_account(lichess_username, chat_user_id)
+        if player.slack_user_id != chat_user_id:
+            return chat_account(player, status.HTTP_409_CONFLICT)
+        return chat_account(player, status.HTTP_200_OK)
+
+    def delete(self, request: Request, lichess_username: str) -> Response:
+        chat_user_id = chat_user_id_in(request.data)
+        player = found(services.unlink_chat_account(lichess_username, chat_user_id))
+        if player.slack_user_id:
+            return chat_account(player, status.HTTP_409_CONFLICT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlayersByChatUserView(APIView):
+    permission_classes = (IsAuthenticated, CanLinkChatAccounts)
+
+    def get(self, request: Request, chat_user_id: str) -> Response:
+        valid = chat_user_id_in({"chatUserId": chat_user_id})
+        return Response(PlayersSerializer(selectors.players_linked_to(valid)).data)
+
+
+def chat_user_id_in(data: Any) -> str:
+    body = ChatUserIdSerializer(data=data)
+    body.is_valid(raise_exception=True)
+    chat_user_id: str = body.validated_data["chatUserId"]
+    return chat_user_id
+
+
+def chat_account(player: Player, status_code: int) -> Response:
+    return Response(ChatAccountSerializer(player).data, status=status_code)
 
 
 def active_filter(request: Request) -> bool | None:

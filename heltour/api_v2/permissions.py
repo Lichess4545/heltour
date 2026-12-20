@@ -15,3 +15,7 @@ class ApiKeyPermission(BasePermission):
 
 class CanFindPlayersByEmail(ApiKeyPermission):
     permission = "tournament.find_player_by_email"
+
+
+class CanLinkChatAccounts(ApiKeyPermission):
+    permission = "tournament.link_chat_account"

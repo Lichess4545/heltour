@@ -99,6 +99,18 @@ def player_with_email(normalized_email: str) -> Player | None:
     return first_two[0] if first_two else None
 
 
+def player(lichess_username: str) -> Player | None:
+    return uncached(
+        Player.objects.filter(lichess_username__iexact=lichess_username)
+    ).first()
+
+
+def players_linked_to(chat_user_id: str) -> QuerySet[Player]:
+    return uncached(
+        Player.objects.filter(slack_user_id=chat_user_id).order_by("lichess_username")
+    )
+
+
 def uncached(rows: QuerySet[Row]) -> QuerySet[Row]:
     uncached_rows: QuerySet[Row] = rows.nocache()  # type: ignore[attr-defined]
     return uncached_rows
