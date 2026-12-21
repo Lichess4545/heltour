@@ -6,6 +6,7 @@ from collections import defaultdict, namedtuple
 from datetime import timedelta
 
 import reversion
+import structlog
 from cacheops.query import cached_as
 from django.conf import settings
 from django.contrib.auth import logout
@@ -75,9 +76,10 @@ from heltour.tournament.models import (
     TeamPairing,
     TeamPlayerPairing,
     TeamScore,
-    logger,
 )
 from heltour.tournament.templatetags.tournament_extras import leagueurl
+
+logger = structlog.get_logger(__name__)
 
 # Helpers for view caching definitions
 common_team_models = [League, Season, Round, Team]
@@ -2329,7 +2331,7 @@ class ToggleDarkModeView(BaseView):
             if redirect_url and url_has_allowed_host_and_scheme(redirect_url, settings.ALLOWED_HOSTS):
                 return redirect(redirect_url)
         except (ValueError, SuspiciousOperation, NoReverseMatch) as e:
-            logger.warning(f'Redirect URL Validation failed: {e}')
+            logger.warning("Redirect URL Validation failed", error=e)
         return redirect('home')
 
 
@@ -2351,7 +2353,7 @@ class ToggleZenModeView(BaseView):
             if redirect_url and url_has_allowed_host_and_scheme(redirect_url, settings.ALLOWED_HOSTS):
                 return redirect(redirect_url)
         except (ValueError, SuspiciousOperation, NoReverseMatch) as e:
-            logger.warning(f'Redirect URL Validation failed: {e}')
+            logger.warning("Redirect URL Validation failed", error=e)
         return redirect('home')
 
 

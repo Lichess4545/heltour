@@ -1,11 +1,11 @@
 from __future__ import annotations
-import logging
 import re
 from collections import defaultdict, namedtuple
 from datetime import datetime, timedelta
 from functools import partial
 
 import reversion
+import structlog
 from ckeditor_uploader.fields import RichTextUploadingField
 from django import forms as django_forms
 from django.contrib.auth.models import Group, Permission, User
@@ -22,7 +22,7 @@ from heltour import settings
 from heltour.tournament import email_addresses, signals
 from heltour.tournament.chatbackend import channellink
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 # Helper function to find an item in a list by its properties
@@ -2962,7 +2962,11 @@ class ScheduledNotification(_BaseModel):
                     signals.before_game_time.send(sender=self.__class__, player=self.setting.player,
                                                   pairing=pairing, offset=self.setting.offset)
         except Exception:
-            logger.exception('Error running scheduled notification')
+            logger.exception(
+                "Error running scheduled notification",
+                scheduled_notification_id=self.pk,
+                pairing_id=self.pairing_id,
+            )
         self.delete()
 
     def clean(self):

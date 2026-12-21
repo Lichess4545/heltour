@@ -1,14 +1,14 @@
-import logging
 from time import sleep
 
 import requests
 import reversion
+import structlog
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from heltour.tournament.chat_client import ChatClient, SlackGroup, SlackUser
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class SlackClient(ChatClient):
@@ -128,37 +128,39 @@ class SlackClient(ChatClient):
         self, channel: str, text: str, topic: str = "(no topic)"
     ) -> None:
         url = self._get_slack_webhook()
+        log = logger.bind(conversation=channel, message_length=len(text))
         if not url:
             # Not configured
             if settings.DEBUG:
                 print(f"[{channel}]: {text}")
-            logger.error(f"Could not send slack message to {channel}")
+            log.error("Could not send slack message", reason="not configured")
             return
         r = requests.post(
             url, json={"text": f"forward to {channel}", "attachments": [{"text": text}]}
         )
         if r.text == "" or r.text == "ok":
             # OK
-            logger.info(f"Slack [{channel}]: message sent")
+            log.info("Slack message sent")
         else:
             # Unexpected error
-            logger.error(f"Could not send slack message to {channel}, status {r.status_code}")
+            log.about(response=r).error("Could not send slack message")
 
     def send_control_message(self, text: str) -> None:
         url = self._get_slack_webhook()
+        log = logger.bind(message_length=len(text))
         if not url:
             # Not configured
             if settings.DEBUG:
                 print("[control]: %s" % text)
-            logger.error("Could not send slack control message")
+            log.error("Could not send slack control message", reason="not configured")
             return
         r = requests.post(url, json={"text": text})
         if r.text == "" or r.text == "ok":
             # OK
-            logger.info("Slack [control]: message sent")
+            log.info("Slack control message sent")
         else:
             # Unexpected error
-            logger.error("Could not send slack control message, status %s" % r.status_code)
+            log.about(response=r).error("Could not send slack control message")
 
     def direct_user_message(
         self, username: str, text: str, userid: str
@@ -178,26 +180,25 @@ class SlackClient(ChatClient):
         topic: str,
         intro_message: str,
     ) -> None:
+        log = logger.bind(channel=channel_name, team_id=team.pk)
         try:
             group = self._create_group(channel_name)
             sleep(settings.SLEEP_UNIT)
         except self.ChatBackendError:
-            logger.error("Could not create slack team, name taken: %s" % channel_name)
+            log.error("Could not create slack team, name taken")
             return
+        log = log.bind(slack_channel_id=group.id)
         channel_ref = "#%s" % group.name
         try:
             self._invite_to_group(group.id, user_ids)
         except self.ChatBackendError:
-            logger.exception("Could not invite %s to channel" % ",".join(user_ids))
+            log.exception("Could not invite users to channel", chat_user_ids=user_ids)
             sleep(settings.SLEEP_UNIT)
         try:
             self._invite_to_group(group.id, [settings.SLACK_LISTENING_BOT_ID])
             sleep(settings.SLEEP_UNIT)
         except self.ChatBackendError:
-            logger.exception(
-                "Could not invite the listening bot to "
-                f"channel {channel_name} ({group.id})"
-            )
+            log.exception("Could not invite the listening bot to channel")
         with reversion.create_revision():
             reversion.set_comment("Creating slack channel")
             team.slack_channel = group.id
@@ -206,21 +207,17 @@ class SlackClient(ChatClient):
             self._set_group_topic(group.id, topic)
             sleep(settings.SLEEP_UNIT)
         except self.ChatBackendError:
-            logger.exception(
-                f"Failed to set topic for channel {channel_name} ({group.id})"
-            )
+            log.exception("Failed to set topic for channel")
         try:
             self._leave_group(group.id)
             sleep(settings.SLEEP_UNIT)
         except self.ChatBackendError:
-            logger.exception(f"Failed to leave channel {channel_name} ({group.id})")
+            log.exception("Failed to leave channel")
         try:
             self.channel_message(channel_ref, intro_message)
             sleep(settings.SLEEP_UNIT)
         except self.ChatBackendError:
-            logger.exception(
-                f"Failed to sent intro message to channel {channel_name} ({group.id})"
-            )
+            log.exception("Failed to sent intro message to channel")
 
     def get_user(self, user_id: str) -> SlackUser:
         url = "https://slack.com/api/users.info"

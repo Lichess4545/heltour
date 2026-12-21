@@ -336,13 +336,13 @@ class BulkPairingLogTestCase(SimpleTestCase):
         bulk_start_games.side_effect = lichessapi.ApiClientError(
             'API failure: CLIENT-ERROR: [400] {"tokens": ["lio_rejectedTOKEN1"]}'
         )
-        with self.assertLogs("heltour.tournament.models", level="INFO") as captured:
+        with self.assertLogs("heltour.tournament", level="INFO") as captured:
             self.start("lio_rejectedTOKEN1:lio_goodTOKEN2")
         self.assertNotIn("lio_", self.logged(captured.records))
         self.assertEqual(
             [record.getMessage() for record in captured.records],
             [
-                "Received error from lichess api.",
+                "Received error from lichess api",
                 "Attempting to recover by removing rejected tokens.",
             ],
         )
@@ -358,7 +358,7 @@ class BulkPairingLogTestCase(SimpleTestCase):
                 'API failure: CLIENT-ERROR: [400] {"tokens": ["lio_goodTOKEN3"]}'
             ),
         ]
-        with self.assertLogs("heltour.tournament.models", level="INFO") as captured:
+        with self.assertLogs("heltour.tournament", level="INFO") as captured:
             self.start(
                 "lio_rejectedTOKEN1:lio_goodTOKEN2,lio_goodTOKEN3:lio_goodTOKEN4"
             )
@@ -366,10 +366,9 @@ class BulkPairingLogTestCase(SimpleTestCase):
         self.assertEqual(
             [record.getMessage() for record in captured.records],
             [
-                "Received error from lichess api.",
+                "Received error from lichess api",
                 "Attempting to recover by removing rejected tokens.",
-                "[ERROR] Failed to bulk start games for league Team League "
-                "after removing rejected tokens.",
+                "Failed to bulk start games for league after removing rejected tokens.",
             ],
         )
 

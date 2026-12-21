@@ -4,6 +4,7 @@ from datetime import timedelta
 from unicodedata import normalize
 
 import requests
+import structlog
 from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.core import signing
@@ -20,8 +21,9 @@ from heltour.tournament.models import (
     OauthToken,
     Player,
     create_api_token,
-    logger,
 )
+
+logger = structlog.get_logger(__name__)
 
 _SCOPES = [
     'email:read',
@@ -52,13 +54,15 @@ def redirect_for_authorization(request, league_tag, secret_token):
 
 def login_with_code(request, code, encoded_state):
     if not code or not encoded_state:
-        logger.error('Missing code/state')
+        logger.error(
+            "Missing code/state", has_code=bool(code), has_state=bool(encoded_state)
+        )
         return redirect('login_failed')
 
     try:
         state = _decode_state(encoded_state)
     except signing.BadSignature:
-        logger.error('Bad state encoding')
+        logger.error("Bad state encoding")
         return redirect('login_failed')
 
     status, oauth_token = _get_oauth_token(request, code)
@@ -132,7 +136,10 @@ def get_account_email(oauth_token):
     response = requests.get(settings.LICHESS_OAUTH_EMAIL_URL,
                             headers=_get_auth_headers(oauth_token.access_token))
     if response.status_code != 200:
-        logger.error(f'Received {response.status_code} from email endpoint')
+        logger.about(response=response).error(
+            "Received an error status from email endpoint",
+            lichess_user=oauth_token.account_username,
+        )
         return None
     return response.json()['email']
 
@@ -146,7 +153,9 @@ def _get_oauth_token(request, code):
         'code_verifier': request.session.get('oauth_code_verifier'),
     })
     if token_response.status_code != 200:
-        logger.error(f'Received {token_response.status_code} from token endpoint')
+        logger.about(response=token_response).error(
+            "Received an error status from token endpoint"
+        )
         return token_response.status_code, None
     token_json = token_response.json()
     return None, OauthToken(access_token=token_json['access_token'],

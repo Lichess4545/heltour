@@ -7,6 +7,7 @@ from smtplib import SMTPException
 from urllib.parse import quote as urlquote
 
 import reversion
+import structlog
 from django.contrib import admin, messages
 from django.contrib.admin.filters import (
     FieldListFilter,
@@ -97,7 +98,6 @@ from heltour.tournament.models import (
     find,
     get_gameid_from_gamelink,
     getnestedattr,
-    logger,
     normalize_gamelink,
 )
 from heltour.tournament.team_rating_utils import team_rating_range, team_rating_variance
@@ -108,6 +108,8 @@ from heltour.tournament.workflows import (
     RoundTransitionWorkflow,
     UpdateBoardOrderWorkflow,
 )
+
+logger = structlog.get_logger(__name__)
 
 # Customize which sections are visible
 # admin.site.register(Comment)
@@ -2273,7 +2275,9 @@ class RegistrationAdmin(_BaseAdmin):
                         self.message_user(request, 'Rejection email sent to "%s".' % reg.email,
                                           messages.INFO)
                     except SMTPException as e:
-                        logger.error('A rejection email could not be sent: %s', type(e).__name__)
+                        logger.about(registration=reg).error(
+                            "A rejection email could not be sent.", error=e
+                        )
 
                     return redirect_with_params('admin:tournament_registration_changelist',
                                                 params='?' + changelist_filters)

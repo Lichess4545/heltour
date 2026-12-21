@@ -39,8 +39,22 @@ class LichessApiCallTestCase(SimpleTestCase):
         self.assertEqual(
             logs.output,
             [
-                f"{logger_pre}API call: POST {settings.LICHESS_DOMAIN}fake_path",
+                f"{logger_pre}API call",
                 f"{logger_pre}API success",
+            ],
+        )
+        self.assertEqual(
+            [
+                {
+                    key: value
+                    for key, value in record.__dict__.items()
+                    if key in ("http_method", "lichess_path", "post_data", "params")
+                }
+                for record in logs.records
+            ],
+            [
+                {"http_method": "POST", "lichess_path": "fake_path"},
+                {"http_method": "POST", "lichess_path": "fake_path"},
             ],
         )
         rp.assert_called_once_with(

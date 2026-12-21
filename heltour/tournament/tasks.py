@@ -1,13 +1,12 @@
 import json
 import re
-import sys
 import textwrap
 import time
-import traceback
 import urllib.parse
 from datetime import datetime, timedelta
 
 import reversion
+import structlog
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import DatabaseError, transaction
@@ -70,10 +69,11 @@ from heltour.tournament.models import (
     abs_url,
     get_gameid_from_gamelink,
     get_gamelink_from_gameid,
-    logger,
     lone_player_pairing_rank_dict,
 )
 from heltour.tournament.workflows import RoundTransitionWorkflow
+
+logger = structlog.get_logger(__name__)
 
 # see https://lichess.org/api#tag/Broadcasts/operation/broadcastRoundUpdate for game ids
 MAX_GAMES_LICHESS_BROADCAST: int = 100
@@ -128,19 +128,18 @@ def fetch_players_to_update() -> list[str]:
 def update_player_ratings(usernames: list[str] = []) -> None:
     if len(usernames) == 0:
         usernames = fetch_players_to_update()
-    logger.info(f"[START] Updating {len(usernames)} player ratings")
+    log = logger.bind(players=len(usernames))
+    log.info("Updating player ratings")
     updated = 0
     try:
         for user_meta in lichessapi.enumerate_user_metas(usernames, priority=1):
             p = Player.objects.get(lichess_username__iexact=user_meta["id"])
             p.update_profile(user_meta)
             updated += 1
-        logger.info(f"[FINISHED] Updated {updated}/{len(usernames)} player ratings")
+        log.info("Updated player ratings", updated=updated)
     except Exception as e:
-        logger.warning(f"[ERROR] Error getting ratings: {e}")
-        logger.warning(
-            f"[ERROR] Only updated {updated}/{len(usernames)} player ratings"
-        )
+        log.warning("Error getting ratings", error=e)
+        log.warning("Only updated some player ratings", updated=updated)
 
 
 def pairings_that_need_ratings() -> QuerySet[PlayerPairing]:
@@ -271,6 +270,7 @@ def _find_closest_rating(player, date, season):
         # Get the rating AFTER the game
         p = pairings_by_date_lt[-1][1]
         if p.game_id() is not None:
+            log = logger.about(pairing=p, player=player).bind(game_id=p.game_id())
             try:
                 game_meta = lichessapi.get_game_meta(p.game_id(), priority=0, timeout=300)
                 player_meta = game_meta['players']['white'] if p.white == player else \
@@ -278,16 +278,12 @@ def _find_closest_rating(player, date, season):
                 if 'ratingDiff' in player_meta:
                     return player_meta['rating'] + player_meta['ratingDiff']
             except lichessapi.ApiClientError:
-                exc_type, exc_value, exc_traceback = sys.exc_info()
-                logger.error(f'[ERROR] ApiClient: Error fetching game {p.game_id()}')
-                stacktrace = traceback.format_exception(exc_type, exc_value, exc_traceback)
-                logger.error(stacktrace)
+                log.exception("ApiClient: Error fetching game")
                 return None
             except Exception:
-                exc_type, exc_value, exc_traceback = sys.exc_info()
-                logger.error("[ERROR] General Exception: This should really be an ApiClientError.")
-                stacktrace = traceback.format_exception(exc_type, exc_value, exc_traceback)
-                logger.error(stacktrace)
+                log.exception(
+                    "General Exception: This should really be an ApiClientError."
+                )
                 return None
         return rating(p)
     else:
@@ -329,7 +325,7 @@ def update_tv_state():
                 except KeyError:
                     pass
         except Exception as e:
-            logger.warning('Error updating tv state for %s: %s' % (game, e))
+            logger.about(pairing=game).warning("Error updating tv state", error=e)
 
     for game in games_in_progress:
         gameid = get_gameid_from_gamelink(game.game_link)
@@ -357,7 +353,9 @@ def update_tv_state():
                         game.result = '0-1'
                 game.save()
             except Exception as e:
-                logger.warning('Error updating tv state for %s: %s' % (game.game_link, e))
+                logger.about(pairing=game).warning(
+                    "Error updating tv state", game_id=gameid, error=e
+                )
 
 
 @app.task()
@@ -406,11 +404,12 @@ def _expire_bad_tokens(*, league_games, bad_token):
 
 def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, clockstart_in, variant, rated, leaguename, league_games):
     result = None
+    log = logger.bind(league=leaguename)
     try:
         result = lichessapi.bulk_start_games(tokens=tokens, clock=clock, increment=increment, do_clockstart=do_clockstart, clockstart=clockstart, clockstart_in=clockstart_in, variant=variant, rated=rated, leaguename=leaguename)
     except lichessapi.ApiClientError as err:
-        logger.info("Received error from lichess api.")
-        logger.info("Attempting to recover by removing rejected tokens.")
+        log.info("Received error from lichess api", error=err)
+        log.info("Attempting to recover by removing rejected tokens.")
         # try to handle errors due to rjected tokens
         e = str(err).replace('API failure: CLIENT-ERROR: [400] ', '') # get json part from error
         try:
@@ -447,11 +446,12 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                     )
                 except lichessapi.ApiClientError as err:
                     # give up.
-                    logger.error(
-                        f"[ERROR] Failed to bulk start games for league {leaguename} after removing rejected tokens."
+                    log.error(
+                        "Failed to bulk start games for league after removing rejected tokens.",
+                        error=err,
                     )
         except KeyError:
-            logger.error(f'[ERROR] could not parse error as json for {leaguename}')
+            log.error("could not parse error as json")
     if result is None: # starting games failed, or all tokens rejected
         return
     gamechannel = LeagueChannel.objects.filter(league__name=leaguename, type='games').first()
@@ -515,16 +515,18 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                             time.sleep(settings.SLEEP_UNIT)
         # TODO CHATAPI VERSION!
         except ChatBackendError:
-            logger.info(f'[ERROR] sending slack game message to {gamechannel.slack_channel}.')
+            log.error(
+                "Error sending slack game message", conversation=gamechannel.slack_channel
+            )
         except KeyError as e:
-            logger.info(f'[ERROR] For league {leaguename}, unexpected bulk pairing json response with error {e}')
+            log.error("Unexpected bulk pairing json response", error=e)
         except TypeError: # if all tokens are rejected by lichess, result['games'] is None, resulting in a TypeError.
             pass
 
 
 @app.task()
 def start_games():
-    logger.info('[START] Checking for games to start.')
+    logger.info("Checking for games to start.")
     games_to_start = PlayerPairing.objects.filter(
             result='', game_link='',
             scheduled_time__lt=timezone.now() + timedelta(minutes=5, seconds=30),
@@ -557,7 +559,7 @@ def start_games():
         clockstart_in = league.get_leaguesetting().start_clock_time
         clockstart = round((datetime.utcnow().timestamp()+clockstart_in*60)*1000) # now + 6 minutes in milliseconds
         _start_league_games(tokens=tokens, clock=clock, increment=increment, do_clockstart=do_clockstart, clockstart=clockstart, clockstart_in=clockstart_in, variant=variant, rated=rated, leaguename=leaguename, league_games=league_games)
-    logger.info('[FINISHED] Done trying to start games.')
+    logger.info("Done trying to start games.", leagues=len(leagues))
     # send the signal to update broadcasts of all active rounds.
     # this could be a periodic task by itself, but the perfect time to run it happens
     # to be directly after we started games.
@@ -646,7 +648,12 @@ def _create_or_update_broadcast(
         if dictresult is not None:
             result = dictresult.get("id")
     except lichessapi.ApiWorkerError:
-        logger.error(f"[ERROR] Failed to create or update broadcast for {season}.")
+        logger.error(
+            "Failed to create or update broadcast.",
+            season_id=season.pk,
+            broadcast_id=broadcast_id,
+            board_range_start=board_range_start,
+        )
     return result
 
 
@@ -711,7 +718,10 @@ def _create_or_update_broadcast_round(round_: Round, board_range_start: int = 1)
             if dictresult is not None:
                 result = dictresult.get("id")
     except lichessapi.ApiWorkerError:
-        logger.error(f"[ERROR] Failed to create or update broadcast for {round_}")
+        logger.about(round_=round_).error(
+            "Failed to create or update broadcast for round",
+            board_range_start=board_range_start,
+        )
     return result
 
 
@@ -720,9 +730,8 @@ def update_broadcast_round(round_id: int) -> None:
     round_ = Round.objects.get(pk=round_id)
     if not round_.season.create_broadcast:
         return
-    logger.info(
-        f"Checking whether we need to update the broadcast for {round_.season.league}"
-    )
+    log = logger.about(league=round_.season.league, round_=round_)
+    log.info("Checking whether we need to update the broadcast")
     if round_.is_team_league():
         new_games = (
             TeamPlayerPairing.objects.exclude(game_link="")
@@ -741,11 +750,11 @@ def update_broadcast_round(round_id: int) -> None:
             _create_or_update_broadcast_round(
                 round_=round_, board_range_start=broadcastround.board_range_start
             )
-        logger.info(f"Updated broadcast for {round_.season.league} with new games.")
-    else:
-        logger.info(
-            f"Did not find any new games for the broadcast of {round_.season.league}."
+        log.info(
+            "Updated broadcast with new games.", broadcast_rounds=len(broadcastrounds)
         )
+    else:
+        log.info("Did not find any new games for the broadcast.")
 
 
 @receiver(signals.do_update_broadcast_round, dispatch_uid="heltour.tournament.tasks")
@@ -1176,7 +1185,7 @@ def create_teams(season_id: int, balance: float, count: int, user_id: int):
                 Alternate.objects.filter(season_player__season=season).delete()
                 insert_alternates(league["alts_split"])
     except DatabaseError:
-        logger.info("Tried to start create_teams several times.")
+        logger.info("Tried to start create_teams several times.", season_id=season_id)
         signals.notify_mods_team_creation_failed.send(
             sender=create_teams,
             league=notification_league,

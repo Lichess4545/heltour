@@ -2,6 +2,7 @@ import time
 from datetime import timedelta
 
 import reversion
+import structlog
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,8 +15,9 @@ from heltour.tournament.models import (
     PlayerAvailability,
     TeamMember,
     TeamPlayerPairing,
-    logger,
 )
+
+logger = structlog.get_logger(__name__)
 
 _min_bucket_update_interval = timedelta(hours=1)
 
@@ -213,12 +215,17 @@ def do_alternate_search(season, round_, board_number, setting):
                                      args=[league_tag, season_tag, round_.number])
                 decline_url = reverse('by_league:by_season:alternate_decline',
                                       args=[league_tag, season_tag, round_.number])
-                logger.info(f'[ALT SEARCH] Trying to contact {alt_to_contact} for an open alternate spot.')
+                log = logger.about(round_=round_).bind(
+                    alternate_id=alt_to_contact.pk, board_number=board_number
+                )
+                log.info("Trying to contact an alternate for an open alternate spot.")
                 signals.alternate_needed.send(sender=do_alternate_search, alternate=alt_to_contact,
                                               response_time=setting.unresponsive_interval, \
                                               round_=round_, accept_url=accept_url,
                                               decline_url=decline_url)
-                logger.info(f'[ALT SEARCH] Successfully contacted {alt_to_contact} for an open alternate spot.')
+                log.info(
+                    "Successfully contacted an alternate for an open alternate spot."
+                )
                 time.sleep(SLEEP_UNIT)
                 current_date = timezone.now()
                 with reversion.create_revision():
