@@ -38,6 +38,7 @@ from heltour.tournament.chatbackend import (
     cb_create_team_channel,
     channel_message,
     channellink,
+    chatbackend,
     get_user,
     get_user_list,
     inlinecode,
@@ -1042,9 +1043,11 @@ def do_schedule_publish(sender, round_id, eta, **kwargs):
 @app.task()
 def notify_slack_link(lichess_username):
     player = Player.get_or_create(lichess_username)
-    email = get_user(player.slack_user_id).email
-    msg = 'Your lichess account has been successfully linked with the Slack account "%s".' % email
-    lichessapi.send_mail(lichess_username, 'Slack Account Linked', msg)
+    user = get_user(player.slack_user_id)
+    backend = chatbackend()
+    account = user.email or user.display_name
+    msg = f'Your lichess account has been successfully linked with the {backend} account "{account}".'
+    lichessapi.send_mail(lichess_username, f'{backend} Account Linked', msg)
 
 
 @receiver(signals.slack_account_linked, dispatch_uid='heltour.tournament.tasks')
