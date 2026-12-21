@@ -599,8 +599,8 @@ class ApproveRegistrationWorkflow():
                 if modeladmin:
                     modeladmin.message_user(request, 'Confirmation email sent to "%s".' % reg.email,
                                             messages.INFO)
-            except SMTPException:
-                logger.exception('A confirmation email could not be sent.')
+            except SMTPException as e:
+                logger.error('A confirmation email could not be sent: %s', type(e).__name__)
                 if modeladmin:
                     modeladmin.message_user(request, 'A confirmation email could not be sent.',
                                             messages.ERROR)
@@ -617,8 +617,9 @@ class ApproveRegistrationWorkflow():
                                 messages.INFO,
                             )
                     except ChatBackendError as e:
-                        logger.exception(
-                            f"Could not invite {reg.email} to {chatbackend()}"
+                        logger.error(
+                            f"Could not invite registration {reg.pk} to {chatbackend()}: "
+                            f"{type(e).__name__}"
                         )
                         if modeladmin:
                             modeladmin.message_user(

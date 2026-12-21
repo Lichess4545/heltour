@@ -155,7 +155,7 @@ class ZulipClient(ChatClient):
             else:
                 raise ZulipBackendError(r["msg"])
         else:
-            logger.info(f"Zulip [{channel} > {topic}]: {text}")
+            logger.info(f"Zulip [{channel} > {topic}]: message sent")
 
     def _send_message(self, channel: str, text: str, topic: str = "(no topic)") -> None:
         if ">" in channel:
@@ -379,7 +379,6 @@ class ZulipClient(ChatClient):
             logger.error(
                 "Could not send channel message.\n"
                 f"Channel: {channel}>{topic}\n"
-                f"Message: {text}\n"
                 f"Error: {e}"
             )
 
@@ -389,11 +388,7 @@ class ZulipClient(ChatClient):
                 channel="msg-forward", channel_type="channel", text=text, topic="control"
             )
         except self.ChatBackendError as e:
-            logger.error(
-                "Could not send control message.\n"
-                f"Message: {text}\n"
-                f"Error: {e}"
-            )
+            logger.error(f"Could not send control message.\nError: {e}")
 
     def direct_user_message(self, username: str, text: str, userid: str) -> None:
         try:
@@ -402,7 +397,6 @@ class ZulipClient(ChatClient):
             logger.error(
                 "Could not send direct message.\n"
                 f"Recipient: {username} ({userid})\n"
-                f"Message: {text}\n"
                 f"Error: {e}"
             )
 
@@ -418,7 +412,6 @@ class ZulipClient(ChatClient):
                 "Could not send direct message.\n"
                 f"Recipients: {usernames}\n"
                 f"IDs: {userids}\n"
-                f"Message: {text}\n"
                 f"Error: {e}"
             )
 
@@ -546,10 +539,7 @@ class ZulipClient(ChatClient):
             if settings.ZULIP_ERROR_LOGGING:
                 self.channel_message(
                     channel=settings.ZULIP_ERROR_LOG,
-                    text=(
-                        f"Could not invite {email}\nError Code: "
-                        f"{r.get('code')}\nError msg: {r['msg']}"
-                    ),
+                    text=f"Could not invite a user.\nError Code: {r.get('code')}",
                 )
             if r.get("code") == "INVITATION_FAILED":
                 raise AlreadyInTeamError(r["msg"])
@@ -560,7 +550,7 @@ class ZulipClient(ChatClient):
             else:
                 raise ZulipBackendError(r["msg"])
         else:
-            logger.info(f"Zulip: invited {email} to zulip")
+            logger.info("Zulip: invited a user to zulip")
 
 
 class AlreadyInTeamError(ChatClient.InvitationFailedError):

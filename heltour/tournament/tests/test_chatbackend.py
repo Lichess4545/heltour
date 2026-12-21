@@ -617,6 +617,39 @@ class ZulipFormatTestCase(SimpleTestCase):
     "heltour.tournament.chatbackend.notifier",
     return_value=FakeZulipClient(),
 )
+class ZulipInviteFailureTestCase(SimpleTestCase):
+    @override_settings(ZULIP_ERROR_LOGGING=True, ZULIP_ERROR_LOG="#msg-forward>ERROR")
+    @patch("heltour.tournament.zulipapi.Client")
+    def test_a_failed_invite_neither_logs_nor_posts_the_address(self, client, nf):
+        client.return_value.call_endpoint.return_value = {
+            "result": "error",
+            "code": "INVITATION_FAILED",
+            "msg": "We weren't able to invite anyone.",
+            "errors": [["sgis@glbert.com", "Already has an account.", False]],
+        }
+        with (
+            self.assertLogs("heltour.tournament.zulipapi", level="INFO") as captured,
+            self.assertRaises(ChatBackendError),
+        ):
+            invite_user("sgis@glbert.com")
+        logged = " ".join(
+            f"{record.getMessage()} {record.__dict__}" for record in captured.records
+        )
+        self.assertNotIn("sgis@glbert.com", logged)
+        nf().client.send_message.assert_called_once_with(
+            {
+                "type": "channel",
+                "to": "msg-forward",
+                "content": "Could not invite a user.\nError Code: INVITATION_FAILED",
+                "topic": "ERROR",
+            }
+        )
+
+
+@patch(
+    "heltour.tournament.chatbackend.notifier",
+    return_value=FakeZulipClient(),
+)
 class ZulipTestRateLimit(SimpleTestCase):
     def test__message_rate_limit(self, nf) -> None:
         nf().client.send_message.return_value={

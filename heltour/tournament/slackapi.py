@@ -139,10 +139,10 @@ class SlackClient(ChatClient):
         )
         if r.text == "" or r.text == "ok":
             # OK
-            logger.info(f"Slack [{channel}]: {text}")
+            logger.info(f"Slack [{channel}]: message sent")
         else:
             # Unexpected error
-            logger.error(f"Could not send slack message to {channel}, error {r.text}")
+            logger.error(f"Could not send slack message to {channel}, status {r.status_code}")
 
     def send_control_message(self, text: str) -> None:
         url = self._get_slack_webhook()
@@ -155,10 +155,10 @@ class SlackClient(ChatClient):
         r = requests.post(url, json={"text": text})
         if r.text == "" or r.text == "ok":
             # OK
-            logger.info("Slack [control]: %s" % text)
+            logger.info("Slack [control]: message sent")
         else:
             # Unexpected error
-            logger.error("Could not send slack control message, error %s" % r.text)
+            logger.error("Could not send slack control message, status %s" % r.status_code)
 
     def direct_user_message(
         self, username: str, text: str, userid: str

@@ -134,5 +134,5 @@ class NoShowTestCase(SimpleTestCase):
             post_data={"text": "prison\ndon't murder people"},
         )
         logger.assert_called_once_with(
-            "Error sending mail: {'error': 'this request is invalid because ...'}"
+            "Error sending mail to ivan"
         )

@@ -2272,8 +2272,8 @@ class RegistrationAdmin(_BaseAdmin):
                         )
                         self.message_user(request, 'Rejection email sent to "%s".' % reg.email,
                                           messages.INFO)
-                    except SMTPException:
-                        logger.exception('A rejection email could not be sent.')
+                    except SMTPException as e:
+                        logger.error('A rejection email could not be sent: %s', type(e).__name__)
 
                     return redirect_with_params('admin:tournament_registration_changelist',
                                                 params='?' + changelist_filters)

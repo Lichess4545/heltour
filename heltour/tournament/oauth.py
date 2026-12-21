@@ -146,7 +146,7 @@ def _get_oauth_token(request, code):
         'code_verifier': request.session.get('oauth_code_verifier'),
     })
     if token_response.status_code != 200:
-        logger.error(f'Received {token_response.status_code} from token endpoint: {token_response.text}')
+        logger.error(f'Received {token_response.status_code} from token endpoint')
         return token_response.status_code, None
     token_json = token_response.json()
     return None, OauthToken(access_token=token_json['access_token'],

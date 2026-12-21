@@ -140,7 +140,7 @@ def send_mail(
     )
     result = json.loads(result_json)
     if "ok" not in result or not result["ok"]:
-        logger.error(f"Error sending mail: {result}")
+        logger.error(f"Error sending mail to {lichess_username}")
 
 
 def watch_games(game_ids):
@@ -171,8 +171,8 @@ def get_peak_rating(lichess_username, perf_type):
             settings.LICHESS_DOMAIN + '@/%s/perf/%s' % (lichess_username, perf_type),
             headers=_headers)
         if response.status_code != 200:
-            logger.error('Received status %s when trying to retrieve peak rating on lichess: %s' % (
-                response.status_code, response.text))
+            logger.error('Received status %s when trying to retrieve peak rating on lichess' % (
+                response.status_code))
             return None
         try:
             return response.json()['stat']['highest']['int']

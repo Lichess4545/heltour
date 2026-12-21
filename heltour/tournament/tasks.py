@@ -409,7 +409,7 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
     try:
         result = lichessapi.bulk_start_games(tokens=tokens, clock=clock, increment=increment, do_clockstart=do_clockstart, clockstart=clockstart, clockstart_in=clockstart_in, variant=variant, rated=rated, leaguename=leaguename)
     except lichessapi.ApiClientError as err:
-        logger.info(f"Received error from lichess api: {err}")
+        logger.info("Received error from lichess api.")
         logger.info("Attempting to recover by removing rejected tokens.")
         # try to handle errors due to rjected tokens
         e = str(err).replace('API failure: CLIENT-ERROR: [400] ', '') # get json part from error
@@ -447,11 +447,11 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                     )
                 except lichessapi.ApiClientError as err:
                     # give up.
-                    logger.exception(
+                    logger.error(
                         f"[ERROR] Failed to bulk start games for league {leaguename} after removing rejected tokens."
                     )
         except KeyError:
-            logger.exception(f'[ERROR] could not parse error as json for {leaguename}:\n{e}')
+            logger.error(f'[ERROR] could not parse error as json for {leaguename}')
     if result is None: # starting games failed, or all tokens rejected
         return
     gamechannel = LeagueChannel.objects.filter(league__name=leaguename, type='games').first()
