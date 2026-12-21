@@ -133,7 +133,11 @@
               exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8880 --workers 2 --timeout 60 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger "$@"
             '')
             (command "heltour-celery" [ venv ] ''
-              exec celery --app heltour worker -P threads --beat --concurrency 4 --loglevel INFO -O fair "$@"
+              quiet=()
+              if [ "''${HELTOUR_LOG_FORMAT-text}" = json ]; then
+                quiet=(--quiet)
+              fi
+              exec celery --app heltour "''${quiet[@]}" worker -P threads --beat --concurrency 4 --loglevel INFO -O fair "$@"
             '')
             (command "heltour-migrate" [ venv ] ''
               python manage.py migrate --noinput

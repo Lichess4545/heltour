@@ -1,6 +1,11 @@
-import logging
+import json
+import logging.config
 import re
 
+import structlog
+from django.core.exceptions import ImproperlyConfigured
+
+FORMATS = ("text", "json")
 REDACTED = "[redacted]"
 
 _SENSITIVE_KEY_PARTS = (
@@ -14,6 +19,7 @@ _SENSITIVE_KEY_PARTS = (
     "webhook",
 )
 _SENSITIVE_KEYS = frozenset({"code", "code_verifier", "state"})
+_OWN_KEYS = frozenset({"event", "level", "logger", "timestamp", "exception"})
 
 _PATTERNS = (
     (re.compile(r"://[^/\s:@]+:[^/\s@]+@"), f"://{REDACTED}@"),
@@ -35,8 +41,8 @@ _PATTERNS = (
     ),
     (re.compile(r"/login/[A-Za-z0-9_-]+"), f"/login/{REDACTED}"),
 )
+_PLAIN_TEXT_VALUE = re.compile(r"[^\s=\"']+")
 _QUERY_STRING = re.compile(r"\?\S*")
-_TASK_SUCCEEDED = "Task %(name)s[%(id)s] succeeded in %(runtime)ss"
 
 
 def is_sensitive_key(key: str) -> bool:
@@ -50,43 +56,111 @@ def redact_text(text: str) -> str:
     return text
 
 
-class TrimForeignRecords(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        if record.name == "django.server":
-            record.msg = _QUERY_STRING.sub("", record.getMessage())
-            record.args = ()
-        if (
-            record.name.startswith("celery")
-            and isinstance(record.args, dict)
-            and "return_value" in record.args
-        ):
-            record.msg = _TASK_SUCCEEDED
-        return True
+def redact_value(value):
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, bytes):
+        return redact_text(value.decode(errors="replace"))
+    if isinstance(value, dict):
+        return {
+            str(key): REDACTED if is_sensitive_key(str(key)) else redact_value(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list | tuple | set | frozenset):
+        return [redact_value(item) for item in value]
+    return redact_text(str(value))
 
 
-class RedactingFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord) -> str:
-        return redact_text(super().format(record))
+def redact(logger, method_name, event_dict):
+    return {
+        key: REDACTED
+        if key not in _OWN_KEYS and is_sensitive_key(key)
+        else redact_value(value)
+        for key, value in event_dict.items()
+    }
 
 
-def logging_config(log_level: str) -> dict:
+def trim_foreign_records(logger, method_name, event_dict):
+    record = event_dict.get("_record")
+    name = record.name if record is not None else ""
+    if name.startswith("django"):
+        event_dict.pop("request", None)
+        event_dict.pop("server_time", None)
+    if name == "django.server":
+        event_dict["event"] = _QUERY_STRING.sub("", str(event_dict.get("event", "")))
+    if name.startswith("celery"):
+        task = event_dict.pop("data", None)
+        if isinstance(task, dict) and "id" in task and "name" in task:
+            event_dict["task_id"] = task["id"]
+            event_dict["task_name"] = task["name"]
+            if "return_value" in task:
+                event_dict["event"] = "task succeeded"
+                event_dict["runtime_seconds"] = task.get("runtime")
+    return event_dict
+
+
+def _text_value(value) -> str:
+    if isinstance(value, str) and _PLAIN_TEXT_VALUE.fullmatch(value):
+        return value
+    return json.dumps(value, default=str)
+
+
+def render_text(logger, method_name, event_dict) -> str:
+    timestamp = event_dict.pop("timestamp", "")
+    level = str(event_dict.pop("level", "")).upper()
+    name = event_dict.pop("logger", "")
+    event = event_dict.pop("event", "")
+    exception = event_dict.pop("exception", None)
+    line = f"{timestamp} [{level}] {name}: {event}"
+    for key, value in event_dict.items():
+        line += f" {key}={_text_value(value)}"
+    if exception:
+        line += f"\n{exception}"
+    return line
+
+
+_RENDERERS = {
+    "text": render_text,
+    "json": structlog.processors.JSONRenderer(default=str),
+}
+
+_PRE_CHAIN = [
+    structlog.stdlib.add_log_level,
+    structlog.stdlib.add_logger_name,
+    structlog.stdlib.ExtraAdder(),
+    structlog.processors.TimeStamper(fmt="iso", utc=True),
+    trim_foreign_records,
+]
+
+
+def logging_config(log_format: str, log_level: str) -> dict:
+    if log_format not in FORMATS:
+        raise ImproperlyConfigured(
+            f"HELTOUR_LOG_FORMAT must be one of {', '.join(FORMATS)}, "
+            f"but it is {log_format!r}"
+        )
     return {
         "version": 1,
         "disable_existing_loggers": False,
         "formatters": {
-            "standard": {
-                "()": RedactingFormatter,
-                "format": "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            "structured": {
+                "()": structlog.stdlib.ProcessorFormatter,
+                "foreign_pre_chain": _PRE_CHAIN,
+                "processors": [
+                    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                    structlog.processors.format_exc_info,
+                    redact,
+                    _RENDERERS[log_format],
+                ],
             },
-        },
-        "filters": {
-            "trim_foreign_records": {"()": TrimForeignRecords},
         },
         "handlers": {
             "console": {
                 "class": "logging.StreamHandler",
-                "formatter": "standard",
-                "filters": ["trim_foreign_records"],
+                "stream": "ext://sys.stdout",
+                "formatter": "structured",
             },
         },
         "root": {
@@ -98,3 +172,20 @@ def logging_config(log_level: str) -> dict:
             "django.server": {"handlers": [], "level": "INFO", "propagate": True},
         },
     }
+
+
+def configure_structlog() -> None:
+    structlog.configure(
+        processors=[
+            structlog.stdlib.filter_by_level,
+            structlog.stdlib.render_to_log_kwargs,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
+
+
+def configure(log_format: str, log_level: str) -> None:
+    logging.config.dictConfig(logging_config(log_format, log_level))
+    configure_structlog()

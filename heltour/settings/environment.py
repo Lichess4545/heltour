@@ -35,6 +35,7 @@ HELTOUR_APP = env.str("HELTOUR_APP", default="tournament")
 HELTOUR_ENV = env.str("HELTOUR_ENV", default="dev")
 HELTOUR_VERSION = env.str("HELTOUR_VERSION", default="unknown")
 LOG_LEVEL = env.str("LOG_LEVEL", default="INFO")
+HELTOUR_LOG_FORMAT = env.str("HELTOUR_LOG_FORMAT", default="text")
 
 STATIC_ROOT = env.str("STATIC_ROOT", default=os.path.join(BASE_DIR, "static"))
 MEDIA_ROOT = env.str("MEDIA_ROOT", default=os.path.join(BASE_DIR, "media"))

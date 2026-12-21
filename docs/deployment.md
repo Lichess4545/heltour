@@ -48,6 +48,14 @@ The image runs as `nobody` and contains the collected static files. Uploaded med
 
 Environment variables configure the image, and `.env.example` lists them. heltour reads any variable `NAME` from the file named by `NAME_FILE`. Setting both `NAME` and `NAME_FILE` is an error.
 
+## Logging
+
+Every heltour process logs to stdout, one event per line. `LOG_LEVEL` sets the lowest level and defaults to `INFO`.
+
+The lines are plain text by default. Set `HELTOUR_LOG_FORMAT=json` on a process to get JSON lines instead. heltour refuses to start with any other value.
+
+heltour never logs email addresses, tokens, passwords, webhook URLs, request bodies or the text of chat messages, and the same rule covers what heltour posts to the chat error channel. A log call must not pass that data. As a safety net, heltour also masks anything that looks like an email address or a token before writing an event.
+
 ## Production
 
 Flux deploys heltour to production on Kubernetes. Production's Kubernetes manifests live in a separate repository. This repository only publishes the image.

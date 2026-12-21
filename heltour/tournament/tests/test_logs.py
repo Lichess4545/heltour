@@ -1,16 +1,26 @@
+import importlib
 import io
+import json
 import logging
+import os
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
+import structlog
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 from heltour import logs
 from heltour.gunicorn_logger import GunicornLogger, scrub_path
+from heltour.settings import environment
 from heltour.tournament import lichessapi, tasks
+from heltour.tournament.tests.testutils import Shush
 
 
 class RedactTestCase(SimpleTestCase):
+    def redacted(self, **fields):
+        return logs.redact(None, "info", {"event": "something happened", **fields})
+
     def test_masks_email_addresses(self):
         self.assertEqual(
             logs.redact_text("Could not invite sgis@glbert.com to zulip"),
@@ -46,16 +56,72 @@ class RedactTestCase(SimpleTestCase):
             "/team4545/login/[redacted]/",
         )
 
+    def test_masks_values_under_sensitive_keys(self):
+        self.assertEqual(
+            self.redacted(
+                email="sgis@glbert.com",
+                access_token="abc",
+                Authorization="abc",
+                password="abc",
+                client_secret="abc",
+                code="abc",
+                zulip_error_code="BAD_REQUEST",
+                lichess_user="glbert",
+            ),
+            {
+                "event": "something happened",
+                "email": "[redacted]",
+                "access_token": "[redacted]",
+                "Authorization": "[redacted]",
+                "password": "[redacted]",
+                "client_secret": "[redacted]",
+                "code": "[redacted]",
+                "zulip_error_code": "BAD_REQUEST",
+                "lichess_user": "glbert",
+            },
+        )
+
+    def test_masks_nested_values(self):
+        self.assertEqual(
+            self.redacted(
+                response={"user": {"email": "a@b.org", "names": ["c@d.org", 7]}},
+                error=ValueError("no such user e@f.org"),
+            ),
+            {
+                "event": "something happened",
+                "response": {"user": {"email": "[redacted]", "names": ["[email]", 7]}},
+                "error": "no such user [email]",
+            },
+        )
+
+    def test_masks_the_event_and_exception_text(self):
+        self.assertEqual(
+            logs.redact(
+                None,
+                "error",
+                {
+                    "event": "invited a@b.org",
+                    "exception": "ZulipError: lip_abc123 for a@b.org",
+                },
+            ),
+            {
+                "event": "invited [email]",
+                "exception": "ZulipError: [token] for [email]",
+            },
+        )
+
 
 class FormatTestCase(SimpleTestCase):
-    def emitted(self, emit):
-        config = logs.logging_config("INFO")
+    def emitted(self, log_format, emit):
+        config = logs.logging_config(log_format, "INFO")["formatters"]["structured"]
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)
         handler.setFormatter(
-            logs.RedactingFormatter(config["formatters"]["standard"]["format"])
+            structlog.stdlib.ProcessorFormatter(
+                foreign_pre_chain=config["foreign_pre_chain"],
+                processors=config["processors"],
+            )
         )
-        handler.addFilter(logs.TrimForeignRecords())
         for name in (
             "heltour.test_logs",
             "celery.app.trace",
@@ -72,11 +138,18 @@ class FormatTestCase(SimpleTestCase):
         emit()
         return stream.getvalue()
 
+    def emit_structured(self):
+        structlog.get_logger("heltour.test_logs").info(
+            "game watch failed", game_id="abcd1234", games=2, note="a b"
+        )
+
     def emit_exception(self):
         try:
             raise ValueError("no such user sgis@glbert.com")
         except ValueError:
-            logging.getLogger("heltour.test_logs").exception("lookup failed")
+            structlog.get_logger("heltour.test_logs").exception(
+                "lookup failed", lichess_user="glbert"
+            )
 
     def emit_foreign(self):
         logging.getLogger("heltour.test_logs").warning(
@@ -88,8 +161,8 @@ class FormatTestCase(SimpleTestCase):
             "id": "7",
             "name": "heltour.tournament.tasks.notify_slack_link",
             "runtime": 0.5,
-            "return_value": "glbert",
-            "args": "('glbert',)",
+            "return_value": "sgis@glbert.com",
+            "args": "('sgis@glbert.com',)",
         }
         logging.getLogger("celery.app.trace").info(
             "Task %(name)s[%(id)s] succeeded in %(runtime)ss: %(return_value)s",
@@ -102,37 +175,66 @@ class FormatTestCase(SimpleTestCase):
             '"%s" %s %s', "GET /auth/lichess/?code=abc&state=def HTTP/1.1", "200", "12"
         )
 
-    def test_masks_exception_text(self):
-        text = self.emitted(self.emit_exception)
-        self.assertIn("[ERROR] heltour.test_logs: lookup failed", text)
+    def test_json_carries_the_event_and_fields(self):
+        line = json.loads(self.emitted("json", self.emit_structured))
+        self.assertRegex(line.pop("timestamp"), r"^\d{4}-\d\d-\d\dT[\d:.]+Z$")
+        self.assertEqual(
+            line,
+            {
+                "event": "game watch failed",
+                "level": "info",
+                "logger": "heltour.test_logs",
+                "game_id": "abcd1234",
+                "games": 2,
+                "note": "a b",
+            },
+        )
+
+    def test_text_appends_the_fields_to_one_line(self):
+        self.assertRegex(
+            self.emitted("text", self.emit_structured),
+            r"^\S+Z \[INFO\] heltour\.test_logs: game watch failed "
+            r'game_id=abcd1234 games=2 note="a b"\n$',
+        )
+
+    def test_both_formats_mask_exception_text(self):
+        line = json.loads(self.emitted("json", self.emit_exception))
+        self.assertEqual(line["event"], "lookup failed")
+        self.assertIn("ValueError: no such user [email]", line["exception"])
+        text = self.emitted("text", self.emit_exception)
         self.assertIn("ValueError: no such user [email]", text)
         self.assertNotIn("sgis@glbert.com", text)
 
-    def test_masks_records_from_other_libraries(self):
+    def test_both_formats_mask_records_from_other_libraries(self):
+        line = json.loads(self.emitted("json", self.emit_foreign))
+        self.assertEqual(line["event"], "invited [email] with [token]")
         self.assertIn(
             "[WARNING] heltour.test_logs: invited [email] with [token]",
-            self.emitted(self.emit_foreign),
+            self.emitted("text", self.emit_foreign),
         )
 
-    def test_celery_task_results_are_left_out(self):
-        self.assertTrue(
-            self.emitted(self.emit_celery_success).endswith(
-                "[INFO] celery.app.trace: Task "
-                "heltour.tournament.tasks.notify_slack_link[7] succeeded in 0.5s\n"
-            )
+    def test_celery_task_results_and_arguments_are_left_out(self):
+        line = json.loads(self.emitted("json", self.emit_celery_success))
+        del line["timestamp"]
+        self.assertEqual(
+            line,
+            {
+                "event": "task succeeded",
+                "level": "info",
+                "logger": "celery.app.trace",
+                "task_id": "7",
+                "task_name": "heltour.tournament.tasks.notify_slack_link",
+                "runtime_seconds": 0.5,
+            },
         )
 
     def test_dev_server_requests_lose_their_query_string(self):
-        self.assertTrue(
-            self.emitted(self.emit_dev_server_request).endswith(
-                '[INFO] django.server: "GET /auth/lichess/ HTTP/1.1" 200 12\n'
-            )
-        )
+        line = json.loads(self.emitted("json", self.emit_dev_server_request))
+        self.assertEqual(line["event"], '"GET /auth/lichess/ HTTP/1.1" 200 12')
 
     def test_gunicorn_access_log_has_no_query_string(self):
         with patch.object(GunicornLogger, "__init__", return_value=None):
             gunicorn_logger = GunicornLogger()
-        gunicorn_logger.access_log = logging.getLogger("gunicorn.access")
 
         def emit():
             gunicorn_logger.access(
@@ -147,14 +249,55 @@ class FormatTestCase(SimpleTestCase):
                 timedelta(milliseconds=12),
             )
 
-        self.assertTrue(
-            self.emitted(emit).endswith(
-                "[INFO] gunicorn.access: GET /auth/lichess/ 302 0 12ms\n"
-            )
+        line = json.loads(self.emitted("json", emit))
+        del line["timestamp"]
+        self.assertEqual(
+            line,
+            {
+                "event": "request handled",
+                "level": "info",
+                "logger": "gunicorn.access",
+                "http_method": "GET",
+                "path": "/auth/lichess/",
+                "http_status": 302,
+                "response_bytes": 0,
+                "duration_ms": 12,
+            },
         )
 
 
+class EnvironmentTestCase(SimpleTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.enterClassContext(Shush())
+
+    def test_text_is_the_default_format(self):
+        without_format = {
+            key: value
+            for key, value in os.environ.items()
+            if key != "HELTOUR_LOG_FORMAT"
+        }
+        self.addCleanup(importlib.reload, environment)
+        with patch.dict(os.environ, without_format, clear=True):
+            importlib.reload(environment)
+            self.assertEqual(environment.HELTOUR_LOG_FORMAT, "text")
+
+    def test_json_is_opt_in(self):
+        self.addCleanup(importlib.reload, environment)
+        with patch.dict(os.environ, {"HELTOUR_LOG_FORMAT": "json"}):
+            importlib.reload(environment)
+            self.assertEqual(environment.HELTOUR_LOG_FORMAT, "json")
+
+
 class ConfigurationTestCase(SimpleTestCase):
+    def test_an_unknown_format_is_refused(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "HELTOUR_LOG_FORMAT must be one of text, json, but it is 'yaml'",
+        ):
+            logs.logging_config("yaml", "INFO")
+
     def test_login_tokens_are_masked_in_request_paths(self):
         self.assertEqual(
             scrub_path("/team4545/login/s3cr3t-t0ken/"),

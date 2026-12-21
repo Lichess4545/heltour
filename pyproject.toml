@@ -42,6 +42,7 @@ djangorestframework = "==3.17.*"
 email-validator = "==2.3.*"
 email-normalize = "==3.2.*"
 zulip = "^0.9.1"
+structlog = "^26.1.0"
 
 [tool.poetry.group.dev.dependencies]
 djangorestframework-stubs = "==3.14.4"
