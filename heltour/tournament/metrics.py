@@ -1,3 +1,6 @@
+import functools
+
+from django.conf import settings
 from prometheus_client import Counter, Histogram
 
 LICHESS_CLIENT_WAIT = Histogram(
@@ -21,3 +24,43 @@ LOGIN_ATTEMPTS = Counter(
     "Login attempts completed through lichess OAuth, by outcome",
     ["outcome"],
 )
+CHAT_OPERATIONS = Counter(
+    "heltour_chat_operations",
+    "Operations run against the chat service",
+    ["backend", "operation"],
+)
+CHAT_OPERATION_DURATION = Histogram(
+    "heltour_chat_operation_duration_seconds",
+    "Time spent in a chat service operation",
+    ["backend", "operation"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120),
+)
+CHAT_ERRORS = Counter(
+    "heltour_chat_errors", "Chat service operations that failed", ["backend"]
+)
+ZULIP_RATE_LIMITED = Counter(
+    "heltour_zulip_rate_limited", "Responses from Zulip that hit its rate limit"
+)
+EMAILS = Counter(
+    "heltour_emails", "Emails handed to the SMTP backend, by outcome", ["outcome"]
+)
+
+
+def mark_chat_error():
+    CHAT_ERRORS.labels(settings.USE_CHATBACKEND).inc()
+
+
+def chat_operation(method):
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        labels = (settings.USE_CHATBACKEND, method.__name__)
+        CHAT_OPERATIONS.labels(*labels).inc()
+        try:
+            with CHAT_OPERATION_DURATION.labels(*labels).time():
+                return method(*args, **kwargs)
+        except Exception:
+            mark_chat_error()
+            raise
+
+    return wrapper
+
