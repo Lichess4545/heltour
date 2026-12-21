@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.9.1 — 2026-12-21
+
+### Tooling
+
+- Improve logging by removing sensitive data, making it structured ([#846](https://github.com/Lichess4545/heltour/pull/846)) ([78f97d0](https://github.com/Lichess4545/heltour/commit/78f97d02862fe8b62f32926e5ba227fa05c896c2))
+
 ## v2.9.0 — 2026-12-21
 
 ### Features
