@@ -34,6 +34,7 @@ LINK_PROTOCOL = env.str("LINK_PROTOCOL", default="https")
 HELTOUR_APP = env.str("HELTOUR_APP", default="tournament")
 HELTOUR_ENV = env.str("HELTOUR_ENV", default="dev")
 HELTOUR_VERSION = env.str("HELTOUR_VERSION", default="unknown")
+METRICS_PORT = env.int("HELTOUR_METRICS_LISTEN_PORT", default=9090)
 LOG_LEVEL = env.str("LOG_LEVEL", default="INFO")
 HELTOUR_LOG_FORMAT = env.str("HELTOUR_LOG_FORMAT", default="text")
 

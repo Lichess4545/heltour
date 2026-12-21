@@ -11,3 +11,4 @@ class TournamentConfig(AppConfig):
         from . import automod  # @UnusedImport
         from . import tasks  # @UnusedImport
         from . import status  # @UnusedImport
+        from . import celery_metrics
