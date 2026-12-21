@@ -51,3 +51,5 @@ Environment variables configure the image, and `.env.example` lists them. heltou
 ## Production
 
 Flux deploys heltour to production on Kubernetes. Production's Kubernetes manifests live in a separate repository. This repository only publishes the image.
+
+When the celery worker starts, heltour posts its version and a link to the release notes in the chat channel named by `STATUS_CHANNEL`, such as `#dev-website-and-bot`. Each post goes to a topic named after the version and the date, such as `heltour v2.8.1 2026-12-21`. Production's manifests set `STATUS_CHANNEL`. When `STATUS_CHANNEL` is empty, heltour only logs the start.
