@@ -4,6 +4,13 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.8.1 — 2026-12-21
+
+### Tooling
+
+- **deploy**: deploy production 2.8.0 ([d7188f1](https://github.com/Lichess4545/heltour/commit/d7188f1a50bfdff6da2db9925c798429855daeb9))
+- **ci**: new release process ([#843](https://github.com/Lichess4545/heltour/pull/843)) ([5242ba7](https://github.com/Lichess4545/heltour/commit/5242ba75f40f98c509d9c0010089fb60b2bbbcbd))
+
 ## v2.8.0 — 2026-12-20
 
 ### Features
