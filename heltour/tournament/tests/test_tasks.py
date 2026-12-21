@@ -842,7 +842,7 @@ class TestTeamCreationTask(TransactionTestCase):
         self.assertEqual(Season.objects.filter(tag="teamseason").count(), 1)
         self.end_blocking_transaction()
         loggerinfo.assert_called_once_with(
-            "Tried to start create_teams several times."
+            "Tried to start create_teams several times.", season_id=self.s.pk
         )
         sg.assert_called_once_with(
             sender=ANY, league=self.s.league, username=self.user.username, time=ANY

@@ -2,6 +2,7 @@ from datetime import timedelta
 from smtplib import SMTPException
 
 import reversion
+import structlog
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import transaction
@@ -32,8 +33,9 @@ from heltour.tournament.models import (
     SeasonPlayer,
     TeamMember,
     find,
-    logger,
 )
+
+logger = structlog.get_logger(__name__)
 
 
 class RoundTransitionWorkflow():
@@ -599,8 +601,10 @@ class ApproveRegistrationWorkflow():
                 if modeladmin:
                     modeladmin.message_user(request, 'Confirmation email sent to "%s".' % reg.email,
                                             messages.INFO)
-            except SMTPException:
-                logger.exception('A confirmation email could not be sent.')
+            except SMTPException as e:
+                logger.about(registration=reg).error(
+                    "A confirmation email could not be sent.", error=e
+                )
                 if modeladmin:
                     modeladmin.message_user(request, 'A confirmation email could not be sent.',
                                             messages.ERROR)
@@ -617,8 +621,10 @@ class ApproveRegistrationWorkflow():
                                 messages.INFO,
                             )
                     except ChatBackendError as e:
-                        logger.exception(
-                            f"Could not invite {reg.email} to {chatbackend()}"
+                        logger.about(registration=reg).error(
+                            "Could not invite a registrant to the chat backend",
+                            chat_backend=chatbackend(),
+                            error=e,
                         )
                         if modeladmin:
                             modeladmin.message_user(

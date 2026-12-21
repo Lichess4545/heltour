@@ -1,9 +1,8 @@
-import logging
-import re
 import time
 from platform import python_version
 
 import requests
+import structlog
 from django import __version__ as djangoversion
 from django.conf import settings
 from django.core.cache import cache
@@ -14,28 +13,10 @@ from django.views.decorators.csrf import csrf_exempt
 from heltour.api_worker import worker
 from heltour.settings import HELTOUR_VERSION
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 # Optimize for typical rate limits: 1, 2, 5, 10 minutes
 retry_wait_times = {0: 60, 1: 60, 2: 180, 3: 300, 4: 600}
-
-
-def _clean(secret: str) -> str:
-    return re.sub(r"(li[opu]_)([A-Za-z0-9]+)", r"\1***", secret)
-
-
-def _trunc(secret: str, length: int=30) -> str:
-    if len(secret) <= length:
-        return secret
-    if length <= 3:
-        return "..."
-    return f"{secret[:(length-3)]}..."
-
-
-def _post_data_cleaned(post_data: dict | str) -> dict | str:
-    if isinstance(post_data, str):
-        return _trunc(_clean(post_data))
-    return {k: _trunc(_clean(str(v))) for k, v in post_data.items()}
 
 
 def _get_lichess_api_token():
@@ -58,9 +39,13 @@ def _do_lichess_api_call(
     token = _get_lichess_api_token()
 
 
-    logger.info(f"API call: {method} {url}")
-    if post_data:
-        logger.info(f"POST data: {_post_data_cleaned(post_data)}")
+    log = logger.bind(
+        http_method=method,
+        lichess_path=path,
+        attempts=retry_count + 1,
+        max_retries=max_retries,
+    )
+    log.info("API call")
 
     try:
         headers = {
@@ -76,41 +61,42 @@ def _do_lichess_api_call(
             r = requests.post(url, params=params, data=post_data, headers=headers)
         else:
             r = requests.get(url, params, headers=headers)
+        log = log.about(response=r)
 
         if r.status_code >= 400 and r.status_code < 500 and r.status_code != 429:
             # Unrecoverable error
-            logger.info('API Client Error[url:%s]: %s: %s', url, r.status_code, r.text)
+            log.info("API Client Error")
             cache.set(redis_key, f'CLIENT-ERROR: [{r.status_code}] {r.text}', timeout=60)
             time.sleep(settings.SLEEP_UNIT*2)
             return
 
         if r.status_code == 200:
             # Success
-            logger.info('API success')
+            log.info("API success")
             cache.set(redis_key, r.text, timeout=60)
             time.sleep(settings.SLEEP_UNIT*2)
             return
 
-        logger.warning('API status code %s: %s' % (r.status_code, r.text))
+        log.warning("API status code")
 
     except Exception as e:
-        logger.error('API unexpected error %s: %s' % (path, e))
+        log.error("API unexpected error", error=e)
         r = None
 
     # Failure
     if retry_count >= max_retries:
-        logger.error('API exceeded maximum retries for %s' % path)
+        log.error("API exceeded maximum retries")
         cache.set(redis_key, '', timeout=60)
     else:
         # Retry
-        logger.warning('API queuing retry for %s' % path)
+        log.warning("API queuing retry")
         worker.queue_work(priority, _do_lichess_api_call, redis_key, path, method, post_data,
                           params, priority, max_retries, format, content_type, retry_count + 1)
 
     if r is not None and r.status_code == 429:
         # Too many requests
         wait_time = retry_wait_times.get(retry_count, 600)
-        logger.warning(f'API 429, sleeping for {wait_time} seconds')
+        log.warning("API 429, sleeping", retry_in_seconds=wait_time)
         time.sleep(wait_time)
     else:
         time.sleep(settings.SLEEP_UNIT*2)

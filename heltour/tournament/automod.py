@@ -2,6 +2,7 @@ import time
 from datetime import timedelta
 
 import reversion
+import structlog
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch.dispatcher import receiver
@@ -20,8 +21,9 @@ from heltour.tournament.models import (
     Round,
     SeasonPlayer,
     add_system_comment,
-    logger,
 )
+
+logger = structlog.get_logger(__name__)
 
 
 @receiver(post_save, sender=ModRequest, dispatch_uid='heltour.tournament.automod')
@@ -391,12 +393,18 @@ def appeal_scheduling_draw_approved(instance, **kwargs):
     add_system_comment(instance.pairing, comment_)
 
 
+def _log_missing_season_player(round_, player, type_):
+    logger.about(round_=round_, player=player).error(
+        "Season player did not exist", warning_type=type_
+    )
+
+
 def give_card(round_: Round, player: Player, type_: str | None) -> str | None:
     # TODO: Unit tests?
     with transaction.atomic():
         sp = SeasonPlayer.objects.filter(season=round_.season, player=player).first()
         if not sp:
-            logger.error('Season player did not exist for %s %s' % (round_.season, player))
+            _log_missing_season_player(round_, player, type_)
             return None
         already_has_card = PlayerWarning.objects.filter(player=player, round=round_,
                                                         type__startswith='card').exists()
@@ -413,7 +421,7 @@ def revoke_card(round_, player, type_):
     with transaction.atomic():
         sp = SeasonPlayer.objects.filter(season=round_.season, player=player).first()
         if not sp:
-            logger.error('Season player did not exist for %s %s' % (round_.season, player))
+            _log_missing_season_player(round_, player, type_)
             return
         card = PlayerWarning.objects.filter(player=player, round=round_, type=type_).first()
         if not card:

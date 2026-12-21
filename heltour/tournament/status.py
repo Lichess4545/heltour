@@ -1,5 +1,4 @@
-import logging
-
+import structlog
 from celery.signals import worker_ready
 from django.conf import settings
 from django.utils import timezone
@@ -7,7 +6,7 @@ from django.utils import timezone
 from heltour.tournament.chatbackend import channel_message, link
 from heltour.tournament.context_processors import release_url
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def announce_start() -> None:
@@ -16,8 +15,8 @@ def announce_start() -> None:
     name = f"heltour v{version}" if changelog else f"heltour {version}"
     if not settings.STATUS_CHANNEL:
         logger.info(
-            "%s started, status not posted because no status channel is configured",
-            name,
+            "heltour started, status not posted because no status channel is configured",
+            version=version,
         )
         return
     try:
@@ -30,7 +29,7 @@ def announce_start() -> None:
             text=text,
         )
     except Exception as error:
-        logger.warning("status delivery failed: %s", error)
+        logger.warning("status delivery failed", version=version, error=error)
 
 
 @worker_ready.connect(dispatch_uid="heltour.tournament.status")

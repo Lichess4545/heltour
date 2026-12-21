@@ -1,6 +1,6 @@
-import sys
 import time
 
+import structlog
 from django.core.cache import cache
 from django.db.models.signals import post_save
 from django.dispatch.dispatcher import receiver
@@ -33,8 +33,15 @@ from heltour.tournament.models import (
     Round,
     abs_url,
     get_gamelink_from_gameid,
-    logger,
 )
+
+logger = structlog.get_logger(__name__)
+
+
+def _round_log(round_):
+    return logger.about(league=round_.season.league, round_=round_).bind(
+        publish_pairings=round_.publish_pairings, is_completed=round_.is_completed
+    )
 
 
 def _send_notification(notification_type, league, text):
@@ -43,7 +50,9 @@ def _send_notification(notification_type, league, text):
             try:
                 channel_message(channel=ln.slack_channel, text=text)
             except Exception:
-                logger.error(sys.exc_info())
+                logger.about(league=league).exception(
+                    "channel notification not sent", conversation=ln.slack_channel
+                )
 
 
 def _message_user(league, username, text, userid=0):
@@ -51,7 +60,9 @@ def _message_user(league, username, text, userid=0):
         try:
             direct_user_message(username=username, text=text, userid=userid)
         except Exception:
-            logger.error(sys.exc_info())
+            logger.about(league=league).exception(
+                "direct notification not sent", lichess_user=username, chat_user_id=userid
+            )
 
 
 def _message_multiple_users(
@@ -64,7 +75,11 @@ def _message_multiple_users(
         try:
             multiple_user_message(usernames=usernames, text=text, userids=userids)
         except Exception:
-            logger.error(sys.exc_info())
+            logger.about(league=league).exception(
+                "group notification not sent",
+                lichess_users=usernames,
+                chat_user_ids=userids,
+            )
 
 
 def _lichess_message(league, username, subject, text):
@@ -77,7 +92,9 @@ def _lichess_message(league, username, subject, text):
                 return
             raise
         except lichessapi.ApiWorkerError as e:
-            logger.error(f"[Error] Sending lichess messsage failed with reason: {str(e)}")
+            logger.about(league=league).error(
+                "Sending lichess messsage failed", lichess_user=username, error=e
+            )
 
 
 @receiver(signals.league_comment, dispatch_uid='heltour.tournament.notify')
@@ -838,8 +855,9 @@ def notify_players_round_start(round_, **kwargs):
     if not league.enable_notifications:
         return
     if not round_.publish_pairings or round_.is_completed:
-        logger.error(
-            'Could not send round start notifications due to incorrect round state: %s' % round_)
+        _round_log(round_).error(
+            "Could not send round start notifications due to incorrect round state"
+        )
         return
     unavailable_players = {pa.player for pa in
                            PlayerAvailability.objects.filter(round=round_, is_available=False) \
@@ -901,8 +919,9 @@ def notify_players_late_pairing(round_, pairing, **kwargs):
     if not league.enable_notifications:
         return
     if not round_.publish_pairings or round_.is_completed:
-        logger.error(
-            'Could not send round start notifications due to incorrect round state: %s' % round_)
+        _round_log(round_).about(pairing=pairing).error(
+            "Could not send round start notifications due to incorrect round state"
+        )
         return
 
     send_pairing_notification('round_started', pairing, im_msg, mp_msg, li_subject, li_msg)
@@ -1014,8 +1033,9 @@ def notify_players_unscheduled(round_, **kwargs):
     if not league.enable_notifications:
         return
     if not round_.publish_pairings or round_.is_completed:
-        logger.error(
-            'Could not send unscheduled notifications due to incorrect round state: %s' % round_)
+        _round_log(round_).error(
+            "Could not send unscheduled notifications due to incorrect round state"
+        )
         return
     unavailable_players = {pa.player for pa in
                            PlayerAvailability.objects.filter(round=round_, is_available=False) \

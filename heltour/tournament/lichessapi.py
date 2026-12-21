@@ -1,12 +1,12 @@
 import json
-import logging
 import time
 
 import requests
+import structlog
 from django.conf import settings
 from django.core.cache import cache
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def _apicall(url, timeout=1800, check_interval=0.1, post_data=None):
@@ -140,7 +140,7 @@ def send_mail(
     )
     result = json.loads(result_json)
     if "ok" not in result or not result["ok"]:
-        logger.error(f"Error sending mail: {result}")
+        logger.error("Error sending mail", lichess_user=lichess_username)
 
 
 def watch_games(game_ids):
@@ -149,7 +149,7 @@ def watch_games(game_ids):
         r = requests.post(url, data=','.join(game_ids))
         return r.json()['result']
     except Exception:
-        logger.exception('Error watching games')
+        logger.exception("Error watching games", games=len(game_ids))
         return []
 
 
@@ -158,7 +158,7 @@ def add_watch(game_id):
         url = '%s/watch/add/' % (settings.API_WORKER_HOST)
         requests.post(url, data=game_id)
     except Exception:
-        logger.exception('Error adding watch')
+        logger.exception("Error adding watch", game_id=game_id)
 
 
 # HTTP headers used to send non-API requests to lichess
@@ -166,13 +166,15 @@ _headers = {'Accept': 'application/vnd.lichess.v1+json'}
 
 def get_peak_rating(lichess_username, perf_type):
     # This doesn't actually use the API proper, so it doesn't need the worker
+    log = logger.bind(lichess_user=lichess_username, perf_type=perf_type)
     try:
         response = requests.get(
             settings.LICHESS_DOMAIN + '@/%s/perf/%s' % (lichess_username, perf_type),
             headers=_headers)
         if response.status_code != 200:
-            logger.error('Received status %s when trying to retrieve peak rating on lichess: %s' % (
-                response.status_code, response.text))
+            log.about(response=response).error(
+                "Received an error status when trying to retrieve peak rating on lichess"
+            )
             return None
         try:
             return response.json()['stat']['highest']['int']
@@ -181,7 +183,7 @@ def get_peak_rating(lichess_username, perf_type):
         except KeyError:
             return None
     except Exception:
-        logger.exception('Error retrieving peak rating for %s' % lichess_username)
+        log.exception("Error retrieving peak rating")
         return None
 
 
@@ -316,4 +318,4 @@ class ApiWorkerError(Exception):
     pass
 
 class ApiClientError(ApiWorkerError):
-    pass
+    log_message = False
