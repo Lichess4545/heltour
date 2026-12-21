@@ -4,6 +4,8 @@ import json
 import logging
 import os
 from datetime import timedelta
+from smtplib import SMTPRecipientsRefused
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import structlog
@@ -370,3 +372,120 @@ class BulkPairingLogTestCase(SimpleTestCase):
                 "after removing rejected tokens.",
             ],
         )
+
+
+class PrivateError(Exception):
+    log_message = False
+
+
+class ContextTestCase(SimpleTestCase):
+    def fields(self, **subjects):
+        with self.assertLogs("heltour.test_logs", level="INFO") as captured:
+            structlog.get_logger("heltour.test_logs").about(**subjects).info("event")
+        standard = {*logging.makeLogRecord({}).__dict__, "message", "asctime"}
+        record = captured.records[0].__dict__
+        return {key: record[key] for key in record.keys() - standard}
+
+    def test_a_league_is_its_tag(self):
+        self.assertEqual(
+            self.fields(league=SimpleNamespace(tag="team4545")), {"league": "team4545"}
+        )
+
+    def test_a_round_is_its_id_and_its_season_id(self):
+        self.assertEqual(
+            self.fields(round_=SimpleNamespace(pk=7, season_id=3)),
+            {"season_id": 3, "round_id": 7},
+        )
+
+    def test_a_pairing_is_its_id(self):
+        self.assertEqual(
+            self.fields(pairing=SimpleNamespace(pk=11)), {"pairing_id": 11}
+        )
+
+    def test_a_player_is_an_id_and_a_lichess_username_without_the_email(self):
+        player = SimpleNamespace(
+            pk=5, lichess_username="glbert", email="sgis@glbert.com"
+        )
+        self.assertEqual(
+            self.fields(player=player), {"player_id": 5, "lichess_user": "glbert"}
+        )
+
+    def test_a_registration_is_an_id_and_a_lichess_username_without_the_email(self):
+        registration = SimpleNamespace(
+            pk=9, lichess_username="glbert", email="sgis@glbert.com"
+        )
+        self.assertEqual(
+            self.fields(registration=registration),
+            {"registration_id": 9, "lichess_user": "glbert"},
+        )
+
+    def test_a_response_is_its_status_and_size_without_the_body(self):
+        response = SimpleNamespace(status_code=400, text="sgis@glbert.com")
+        self.assertEqual(
+            self.fields(response=response), {"http_status": 400, "response_bytes": 15}
+        )
+
+    def test_several_subjects_combine(self):
+        self.assertEqual(
+            self.fields(
+                league=SimpleNamespace(tag="team4545"), pairing=SimpleNamespace(pk=11)
+            ),
+            {"league": "team4545", "pairing_id": 11},
+        )
+
+    def test_an_unknown_subject_is_refused(self):
+        with self.assertRaises(KeyError):
+            structlog.get_logger("heltour.test_logs").about(email="sgis@glbert.com")
+
+
+class ErrorTestCase(SimpleTestCase):
+    def described(self, **fields):
+        return logs.describe_errors(None, "error", fields)
+
+    def test_an_error_becomes_its_type_and_message(self):
+        self.assertEqual(
+            self.described(error=KeyError("games")),
+            {"error": "'games'", "error_type": "KeyError"},
+        )
+
+    def test_an_error_without_a_message_is_only_its_type(self):
+        self.assertEqual(
+            self.described(error=ValueError()), {"error_type": "ValueError"}
+        )
+
+    def test_a_text_error_is_left_alone(self):
+        self.assertEqual(self.described(error="Not allowed"), {"error": "Not allowed"})
+
+    def test_a_mail_error_loses_its_message(self):
+        error = SMTPRecipientsRefused({"sgis@glbert.com": (550, b"no")})
+        self.assertEqual(
+            self.described(error=error), {"error_type": "SMTPRecipientsRefused"}
+        )
+
+    def test_an_error_marked_private_loses_its_message(self):
+        self.assertEqual(
+            self.described(error=PrivateError("lio_abc")),
+            {"error_type": "PrivateError"},
+        )
+
+    def test_an_error_caused_by_a_private_error_loses_its_message(self):
+        error = ValueError("wrapped")
+        error.__cause__ = PrivateError("lio_abc")
+        self.assertEqual(self.described(error=error), {"error_type": "ValueError"})
+
+    def test_a_private_error_loses_its_traceback(self):
+        with self.assertLogs("heltour.test_logs", level="ERROR") as captured:
+            try:
+                raise PrivateError("lio_abc")
+            except PrivateError:
+                structlog.get_logger("heltour.test_logs").exception("lookup failed")
+        record = captured.records[0]
+        self.assertFalse(record.exc_info)
+        self.assertEqual(record.error_type, "PrivateError")
+        self.assertNotIn("lio_abc", captured.output[0])
+
+    def test_another_error_keeps_its_traceback(self):
+        try:
+            raise ValueError("no such game")
+        except ValueError:
+            self.assertEqual(self.described(exc_info=True), {"exc_info": True})

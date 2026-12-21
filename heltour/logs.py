@@ -1,6 +1,8 @@
 import json
 import logging.config
 import re
+import sys
+from smtplib import SMTPException
 
 import structlog
 from django.core.exceptions import ImproperlyConfigured
@@ -43,6 +45,59 @@ _PATTERNS = (
 )
 _PLAIN_TEXT_VALUE = re.compile(r"[^\s=\"']+")
 _QUERY_STRING = re.compile(r"\?\S*")
+
+_SUBJECTS = {
+    "league": lambda league: {"league": league.tag},
+    "round_": lambda round_: {"season_id": round_.season_id, "round_id": round_.pk},
+    "pairing": lambda pairing: {"pairing_id": pairing.pk},
+    "player": lambda player: {
+        "player_id": player.pk,
+        "lichess_user": player.lichess_username,
+    },
+    "registration": lambda registration: {
+        "registration_id": registration.pk,
+        "lichess_user": registration.lichess_username,
+    },
+    "response": lambda response: {
+        "http_status": response.status_code,
+        "response_bytes": len(response.text),
+    },
+}
+_PRIVATE_ERRORS = (SMTPException,)
+
+
+class Logger(structlog.stdlib.BoundLogger):
+    def about(self, **subjects):
+        fields = {}
+        for kind, subject in subjects.items():
+            fields.update(_SUBJECTS[kind](subject))
+        return self.bind(**fields)
+
+
+def _has_private_message(error) -> bool:
+    while error is not None:
+        if isinstance(error, _PRIVATE_ERRORS) or not getattr(
+            error, "log_message", True
+        ):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
+def describe_errors(logger, method_name, event_dict):
+    error = event_dict.get("error")
+    if isinstance(error, BaseException):
+        event_dict["error_type"] = type(error).__name__
+        if str(error) and not _has_private_message(error):
+            event_dict["error"] = str(error)
+        else:
+            del event_dict["error"]
+    if event_dict.get("exc_info") is True:
+        raised = sys.exc_info()[1]
+        if _has_private_message(raised):
+            event_dict["exc_info"] = False
+            event_dict["error_type"] = type(raised).__name__
+    return event_dict
 
 
 def is_sensitive_key(key: str) -> bool:
@@ -178,10 +233,11 @@ def configure_structlog() -> None:
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,
+            describe_errors,
             structlog.stdlib.render_to_log_kwargs,
         ],
         logger_factory=structlog.stdlib.LoggerFactory(),
-        wrapper_class=structlog.stdlib.BoundLogger,
+        wrapper_class=Logger,
         cache_logger_on_first_use=True,
     )
 
