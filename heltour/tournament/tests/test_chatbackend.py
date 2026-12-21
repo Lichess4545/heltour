@@ -587,7 +587,7 @@ class ZulipFormatTestCase(SimpleTestCase):
             request={
                 "invitee_emails": "sgis@glbert.com",
                 "invite_expires_in_minutes": 40320,
-                "invite_as": 600,
+                "invite_as": 400,
                 "stream_ids": [],
                 "include_realm_default_subscriptions": "true",
                 "notify_referrer_on_join": "false",

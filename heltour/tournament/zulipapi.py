@@ -528,7 +528,7 @@ class ZulipClient(ChatClient):
         params = {
             "invitee_emails": email,
             "invite_expires_in_minutes": 60 * 24 * 7 * 4,  # 4 weeks
-            "invite_as": 600,  # 600: guest, 400: member
+            "invite_as": 400,  # 600: guest, 400: member
             "stream_ids": [],  # none, because we can modify default_subscriptions easily, and we do not have any special invitees
             "include_realm_default_subscriptions": "true",
             "notify_referrer_on_join": "false",
