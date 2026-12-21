@@ -27,6 +27,7 @@ class NoShowTestCase(SimpleTestCase):
                 "name=new broadcast&info.format=1-round Team Swiss&"
                 "info.location=lichess.org&info.tc=45+45&teamTable=true"
             ),
+            call="update_or_create_broadcast",
         )
 
     @patch(
@@ -47,6 +48,7 @@ class NoShowTestCase(SimpleTestCase):
                 "name=new broadcast&info.format=1-round Team Swiss&"
                 "info.location=lichess.org&info.tc=45+45&teamTable=true"
             ),
+            call="update_or_create_broadcast",
         )
 
     def test_create_broadcast_round_valueerrors(self):
@@ -75,6 +77,7 @@ class NoShowTestCase(SimpleTestCase):
             ),
             timeout=30,
             post_data="name=Round 0&syncIds=gamelink1 gamelink2&status=started",
+            call="update_or_create_broadcast_round",
         )
 
     @patch(
@@ -93,6 +96,7 @@ class NoShowTestCase(SimpleTestCase):
             ),
             timeout=30,
             post_data="name=Round 0&syncIds=gamelink1 gamelink2&status=started",
+            call="update_or_create_broadcast_round",
         )
 
     @override_settings(API_WORKER_HOST="testhost")
@@ -112,6 +116,7 @@ class NoShowTestCase(SimpleTestCase):
             url="testhost/lichessapi/inbox/thomas?priority=0&max_retries=5",
             timeout=1800,
             post_data={"text": "you're late to your game\nplease join it"},
+            call="send_mail",
         )
         logger.assert_not_called()
 
@@ -132,6 +137,7 @@ class NoShowTestCase(SimpleTestCase):
             url="testhost/lichessapi/inbox/ivan?priority=0&max_retries=5",
             timeout=1800,
             post_data={"text": "prison\ndon't murder people"},
+            call="send_mail",
         )
         logger.assert_called_once_with(
             "Error sending mail", lichess_user="ivan"

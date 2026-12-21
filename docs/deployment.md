@@ -37,9 +37,9 @@ The project builds one container image. Each heltour process runs that image wit
 
 | Command | Process |
 | --- | --- |
-| `heltour-web` (default) | gunicorn for the site on port 8000 |
-| `heltour-apiworker` | gunicorn for the api worker on port 8880 |
-| `heltour-celery` | the celery worker, which also runs celery beat |
+| `heltour-web` (default) | gunicorn for the site on port 8000, with metrics on port 9090 |
+| `heltour-apiworker` | gunicorn for the api worker on port 8880, with metrics on port 9090 |
+| `heltour-celery` | the celery worker, which also runs celery beat, with metrics on port 9090 |
 | `heltour-migrate` | runs migrations, clears the cacheops cache and exits |
 | `heltour-caddy` | caddy on port 8080, serving `/static` and `/media` and proxying everything else to `web:8000` |
 | `heltour-manage` | `manage.py` with any arguments |
@@ -55,6 +55,30 @@ Every heltour process logs to stdout, one event per line. `LOG_LEVEL` sets the l
 The lines are plain text by default. Set `HELTOUR_LOG_FORMAT=json` on a process to get JSON lines instead. heltour refuses to start with any other value.
 
 heltour never logs email addresses, tokens, passwords, webhook URLs, request bodies or the text of chat messages, and the same rule covers what heltour posts to the chat error channel. A log call must not pass that data. As a safety net, heltour also masks anything that looks like an email address or a token before writing an event.
+
+## Metrics
+
+The `heltour-web`, `heltour-apiworker` and `heltour-celery` commands serve Prometheus metrics at `/metrics` on the port named by `HELTOUR_METRICS_LISTEN_PORT`, which defaults to 9090. The `heltour-migrate`, `heltour-manage` and `heltour-caddy` commands serve no metrics. Each process runs in its own container, so each container serves its own metrics on the same port number.
+
+The variable has a long name because Kubernetes sets a `<SERVICE>_PORT` variable in every pod for each Service in the namespace, so a shorter name such as `METRICS_PORT` would be overwritten by a Service named `metrics`.
+
+| Command | What serves the metrics | What the metrics report |
+| --- | --- | --- |
+| `heltour-web` | The gunicorn master process, which combines the values from all of its workers | Requests, database and cache use, gunicorn workers, logins, the lichess OAuth token and account endpoints, the lichess client, chat, email, and the league events that the site handled |
+| `heltour-apiworker` | The gunicorn master process, which combines the values from all of its workers | The lichess API worker, gunicorn workers, and the requests that the worker handled |
+| `heltour-celery` | The celery worker process | Celery tasks and the queue depth, the league state, database and cache use, the lichess OAuth account email endpoint, the lichess client, chat, email, and the league events that the worker handled |
+
+The site and the celery worker both run the tournament code, so both the `heltour-web` and `heltour-celery` commands report the lichess client, chat, email and league events. Only the site reports logins.
+
+The `heltour-web` command sets `PROMETHEUS_MULTIPROC_DIR` to `/dev/shm/heltour-metrics-web`, and the `heltour-apiworker` command sets it to `/dev/shm/heltour-metrics-apiworker`. Each command empties its directory every time it starts. The gunicorn workers write their values to that directory, and the gunicorn master reads the values back when Prometheus scrapes. The `heltour-celery` command does not set `PROMETHEUS_MULTIPROC_DIR`, because the celery worker runs as a single process and serves the values of that process. Production's manifests must not set `PROMETHEUS_MULTIPROC_DIR` on the celery container either. When someone starts gunicorn by hand without `PROMETHEUS_MULTIPROC_DIR`, the gunicorn master logs that it serves no metrics.
+
+The league state and the celery queue depth come only from `heltour-celery`, so Prometheus must scrape the celery container to see them. The counters for league events come from whichever process handled the event, and so do the counters for the lichess client, chat and email. A dashboard therefore sums those counters across the scrape targets.
+
+The metrics port must not be published through the ingress, and the `heltour-caddy` command does not proxy it. Prometheus scrapes the port from inside the cluster. When a process cannot start its metrics server, for example because another process already uses the port, that process logs one error and keeps running without metrics.
+
+When `DEBUG` is on, the site and the API worker also serve `/metrics` on their normal ports. Production leaves `DEBUG` off.
+
+No metric label carries a player name, a username, a game id, a token or an email address.
 
 ## Production
 

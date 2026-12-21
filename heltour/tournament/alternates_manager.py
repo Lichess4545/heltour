@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from heltour.settings import SLEEP_UNIT
 from heltour.tournament import signals, workflows
+from heltour.tournament.metrics import ALTERNATE_EVENTS
 from heltour.tournament.models import (
     Alternate,
     AlternateAssignment,
@@ -88,6 +89,7 @@ def reset_alternate_search(season, round_, setting):
                     reversion.set_comment('Alternate search failed')
                     search.status = 'failed'
                     search.save()
+                ALTERNATE_EVENTS.labels(season.league.tag, 'failed').inc()
                 signals.alternate_search_failed.send(sender=do_alternate_search, season=season,
                                                      team=search.team, \
                                                      board_number=search.board_number,
@@ -98,6 +100,7 @@ def reset_alternate_search(season, round_, setting):
                     reversion.set_comment('Alternate search cancelled')
                     search.status = 'cancelled'
                     search.save()
+                ALTERNATE_EVENTS.labels(season.league.tag, 'cancelled').inc()
 
     # Update the alternate board order, but only if it hasn't been updated within the past hour
     some_bucket = season.alternatebucket_set.first()
@@ -180,6 +183,7 @@ def do_alternate_search(season, round_, board_number, setting):
                 reversion.set_comment('Alternate search started')
                 search.status = 'started'
                 search.save()
+            ALTERNATE_EVENTS.labels(season.league.tag, 'search_started').inc()
 
         # Figure out if it's time to contact the next alternate on the list
         # If not, we don't need to do anything for this open spot until the next tick
@@ -237,6 +241,7 @@ def do_alternate_search(season, round_, board_number, setting):
                     reversion.set_comment('Alternate contacted')
                     search.last_alternate_contact_date = current_date
                     search.save()
+                ALTERNATE_EVENTS.labels(season.league.tag, 'contacted').inc()
             except IndexError:
                 # No alternates left, so the search is over for now
                 # The spot can still be filled if contacted alternates end up responding or new alternates are added
@@ -252,6 +257,7 @@ def do_alternate_search(season, round_, board_number, setting):
                         reversion.set_comment('All alternates contacted')
                         search.status = 'all_contacted'
                         search.save()
+                    ALTERNATE_EVENTS.labels(season.league.tag, 'all_contacted').inc()
 
 
 def round_pairings_published(round_):
@@ -305,6 +311,7 @@ def alternate_accepted(alternate):
                 reversion.set_comment('Alternate search completed')
                 search.status = 'completed'
                 search.save()
+            ALTERNATE_EVENTS.labels(season.league.tag, 'accepted').inc()
             signals.alternate_assigned.send(sender=alternate_accepted, season=season,
                                             alt_assignment=assignment)
             time.sleep(SLEEP_UNIT)
@@ -320,3 +327,4 @@ def alternate_declined(alternate):
             reversion.set_comment('Alternate declined')
             alternate.status = 'declined'
             alternate.save()
+        ALTERNATE_EVENTS.labels(alternate.season_player.season.league.tag, 'declined').inc()

@@ -15,7 +15,8 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 
 from heltour import settings
-from heltour.tournament import lichessapi, signals
+from heltour.metrics import status_label
+from heltour.tournament import lichessapi, metrics, signals
 from heltour.tournament.models import (
     LoginToken,
     OauthToken,
@@ -57,16 +58,19 @@ def login_with_code(request, code, encoded_state):
         logger.error(
             "Missing code/state", has_code=bool(code), has_state=bool(encoded_state)
         )
+        metrics.LOGIN_ATTEMPTS.labels("missing_code").inc()
         return redirect('login_failed')
 
     try:
         state = _decode_state(encoded_state)
     except signing.BadSignature:
         logger.error("Bad state encoding")
+        metrics.LOGIN_ATTEMPTS.labels("bad_state").inc()
         return redirect('login_failed')
 
     status, oauth_token = _get_oauth_token(request, code)
     if status:
+        metrics.LOGIN_ATTEMPTS.labels("token_error").inc()
         return HttpResponse(f'Received {status} from token endpoint', 401)
     username = _get_account_username(oauth_token)
     oauth_token.account_username = username
@@ -89,6 +93,8 @@ def login_with_code(request, code, encoded_state):
 
     # Ensure the player's profile is present so we can display ratings, etc.
     _ensure_profile_present(player)
+
+    metrics.LOGIN_ATTEMPTS.labels("success").inc()
 
     # Slack linking?
     if state['token']:
@@ -127,6 +133,7 @@ def _ensure_profile_present(player):
 def _get_account_username(oauth_token):
     response = requests.get(settings.LICHESS_OAUTH_ACCOUNT_URL,
                             headers=_get_auth_headers(oauth_token.access_token))
+    metrics.LICHESS_OAUTH_REQUESTS.labels("account", status_label(response)).inc()
     if response.status_code != 200:
         return HttpResponse(f'Received {response.status_code} from account endpoint', 401)
     return response.json()['username']
@@ -135,6 +142,7 @@ def _get_account_username(oauth_token):
 def get_account_email(oauth_token):
     response = requests.get(settings.LICHESS_OAUTH_EMAIL_URL,
                             headers=_get_auth_headers(oauth_token.access_token))
+    metrics.LICHESS_OAUTH_REQUESTS.labels("account/email", status_label(response)).inc()
     if response.status_code != 200:
         logger.about(response=response).error(
             "Received an error status from email endpoint",
@@ -152,6 +160,7 @@ def _get_oauth_token(request, code):
         'client_id': settings.LICHESS_OAUTH_CLIENTID,
         'code_verifier': request.session.get('oauth_code_verifier'),
     })
+    metrics.LICHESS_OAUTH_REQUESTS.labels("token", status_label(token_response)).inc()
     if token_response.status_code != 200:
         logger.about(response=token_response).error(
             "Received an error status from token endpoint"

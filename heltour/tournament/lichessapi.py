@@ -6,49 +6,56 @@ import structlog
 from django.conf import settings
 from django.core.cache import cache
 
+from heltour.tournament import metrics
+
 logger = structlog.get_logger(__name__)
 
 
-def _apicall(url, timeout=1800, check_interval=0.1, post_data=None):
-    # Make a request to the local API worker to put the result of a lichess API call into the redis cache
-    if post_data:
-        r = requests.post(url, data=post_data)
-    else:
-        r = requests.get(url)
-    if r.status_code != 200:
-        # Retry once
+def _apicall(url, timeout=1800, check_interval=0.1, post_data=None, call="other"):
+    with metrics.LICHESS_CLIENT_WAIT.labels(call).time():
+        # Make a request to the local API worker to put the result of a lichess API call into the redis cache
         if post_data:
             r = requests.post(url, data=post_data)
         else:
             r = requests.get(url)
         if r.status_code != 200:
-            raise ApiWorkerError('API worker returned HTTP %s for %s' % (r.status_code, url))
-    # This is the key we'll use to obtain the result, which may not be set yet
-    redis_key = r.text
+            # Retry once
+            if post_data:
+                r = requests.post(url, data=post_data)
+            else:
+                r = requests.get(url)
+            if r.status_code != 200:
+                metrics.LICHESS_CLIENT_ERRORS.labels(call, "worker_http").inc()
+                raise ApiWorkerError('API worker returned HTTP %s for %s' % (r.status_code, url))
+        # This is the key we'll use to obtain the result, which may not be set yet
+        redis_key = r.text
 
-    # Wait until the result is set in redis (with a timeout)
-    time_spent = 0
-    while True:
-        result = cache.get(redis_key)
-        if result is not None:
-            return result
-        time.sleep(check_interval)
-        time_spent += check_interval
-        if time_spent >= timeout:
-            raise ApiWorkerError('Timeout for %s' % url)
+        # Wait until the result is set in redis (with a timeout)
+        time_spent = 0
+        while True:
+            result = cache.get(redis_key)
+            if result is not None:
+                return result
+            time.sleep(check_interval)
+            time_spent += check_interval
+            if time_spent >= timeout:
+                metrics.LICHESS_CLIENT_ERRORS.labels(call, "timeout").inc()
+                raise ApiWorkerError('Timeout for %s' % url)
 
-def _apicall_with_error_parsing(*args, **kwargs):
-    result = _apicall(*args, **kwargs)
+def _apicall_with_error_parsing(*args, call="other", **kwargs):
+    result = _apicall(*args, call=call, **kwargs)
     if result == '':
+        metrics.LICHESS_CLIENT_ERRORS.labels(call, "failed").inc()
         raise ApiWorkerError('API failure')
     if result.startswith("CLIENT-ERROR: "):
+        metrics.LICHESS_CLIENT_ERRORS.labels(call, "client_error").inc()
         raise ApiClientError(f'API failure: {result}')
     return result
 
 def get_user_meta(lichess_username, priority=0, max_retries=5, timeout=1800):
     url = '%s/lichessapi/api/user/%s?priority=%s&max_retries=%s' % (
         settings.API_WORKER_HOST, lichess_username, priority, max_retries)
-    result = _apicall_with_error_parsing(url, timeout)
+    result = _apicall_with_error_parsing(url, timeout, call='get_user_meta')
     return json.loads(result)
 
 
@@ -57,7 +64,7 @@ def enumerate_user_metas(lichess_usernames, priority=0, max_retries=5, timeout=1
         settings.API_WORKER_HOST, priority, max_retries)
     while len(lichess_usernames) > 0:
         batch = lichess_usernames[:300]
-        result = _apicall_with_error_parsing(url, timeout, post_data=','.join(batch))
+        result = _apicall_with_error_parsing(url, timeout, post_data=','.join(batch), call='enumerate_user_metas')
         for meta in json.loads(result):
             yield meta
         lichess_usernames = lichess_usernames[300:]
@@ -68,7 +75,7 @@ def enumerate_user_statuses(lichess_usernames, priority=0, max_retries=5, timeou
         settings.API_WORKER_HOST, priority, max_retries)
     while len(lichess_usernames) > 0:
         batch = lichess_usernames[:40]
-        result = _apicall_with_error_parsing('%s&ids=%s' % (url, ','.join(batch)), timeout)
+        result = _apicall_with_error_parsing('%s&ids=%s' % (url, ','.join(batch)), timeout, call='enumerate_user_statuses')
         for status in json.loads(result):
             yield status
         lichess_usernames = lichess_usernames[40:]
@@ -80,7 +87,7 @@ def enumerate_user_classical_rating_and_games_played(lichess_team_name, priority
     while True:
         url = '%s/lichessapi/api/user?team=%s&nb=100&page=%s&priority=%s&max_retries=%s' % (
             settings.API_WORKER_HOST, lichess_team_name, page, priority, max_retries)
-        result = _apicall(url, timeout)
+        result = _apicall(url, timeout, call='enumerate_user_classical_rating_and_games_played')
         if result == '':
             break
         paginator = json.loads(result)['paginator']
@@ -100,7 +107,7 @@ def get_pgn_with_cache(gameid, priority=0, max_retries=5, timeout=1800):
         return result
     url = '%s/lichessapi/game/export/%s.pgn?priority=%s&max_retries=%s' % (
         settings.API_WORKER_HOST, gameid, priority, max_retries)
-    result = _apicall_with_error_parsing(url, timeout)
+    result = _apicall_with_error_parsing(url, timeout, call='get_pgn_with_cache')
     cache.set('pgn_%s' % gameid, result, 60 * 60 * 24)  # Cache the PGN for 24 hours
     return result
 
@@ -108,14 +115,14 @@ def get_pgn_with_cache(gameid, priority=0, max_retries=5, timeout=1800):
 def get_game_meta(gameid, priority=0, max_retries=5, timeout=1800):
     url = '%s/lichessapi/game/export/%s?priority=%s&max_retries=%s&format=application/json' % (
         settings.API_WORKER_HOST, gameid, priority, max_retries)
-    result = _apicall_with_error_parsing(url, timeout)
+    result = _apicall_with_error_parsing(url, timeout, call='get_game_meta')
     return json.loads(result)
 
 
 def get_latest_game_metas(*, lichess_username, since, number, opponent, variant, priority=0, max_retries=5, timeout=1800):
     url = (f'{settings.API_WORKER_HOST}/lichessapi/api/games/user/{lichess_username}?since={since}&max={number}'
            f'&vs={opponent}&perfType="{variant}"&ongoing=true&priority={priority}&max_retries={max_retries}&format=application/x-ndjson')
-    result = _apicall_with_error_parsing(url, timeout)
+    result = _apicall_with_error_parsing(url, timeout, call='get_latest_game_metas')
     return [json.loads(g) for g in result.split('\n') if g.strip()]
 
 
@@ -137,6 +144,7 @@ def send_mail(
         url=url,
         timeout=timeout,
         post_data=post_data,
+        call='send_mail',
     )
     result = json.loads(result_json)
     if "ok" not in result or not result["ok"]:
@@ -194,7 +202,7 @@ def bulk_start_games(*, tokens, clock, increment, do_clockstart, clockstart, clo
         post = f'players={tokens}&clock.limit={clock}&clock.increment={increment}&startClocksAt={clockstart}&rated={rated_param}&variant={variant}&message=Hello! Your {leaguename} game with {{opponent}} is ready. Please join it at {{game}}%0AClocks will be started in {clockstart_in} minutes, but you can begin playing at any time.&rules=noClaimWin'
     else:
         post = f'players={tokens}&clock.limit={clock}&clock.increment={increment}&rated={rated_param}&variant={variant}&message=Hello! Your {leaguename} game with {{opponent}} is ready. Please join it at {{game}}&rules=noClaimWin'
-    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post)
+    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post, call='bulk_start_games')
     return json.loads(result)
 
 
@@ -257,7 +265,7 @@ def update_or_create_broadcast(
         if broadcast_id
         else f"{pre_url}new{post_url}"
     )
-    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post_data)
+    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post_data, call='update_or_create_broadcast')
     return json.loads(result)
 
 
@@ -310,7 +318,7 @@ def update_or_create_broadcast_round(
         if broadcast_id
         else f"{pre_url}round/{broadcast_round_id}/edit{post_url}"
     )
-    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post_data)
+    result = _apicall_with_error_parsing(url=url, timeout=timeout, post_data=post_data, call='update_or_create_broadcast_round')
     return json.loads(result)
 
 

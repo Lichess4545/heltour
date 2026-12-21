@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from heltour import settings
 from heltour.tournament import lichessapi, signals
+from heltour.tournament.metrics import AUTOMOD_ACTIONS
 from heltour.tournament.models import (
     MOD_REQUEST_SENDER,
     ModRequest,
@@ -147,6 +148,7 @@ def player_unresponsive(
         with reversion.create_revision():
             reversion.set_comment('Automatic warning for unresponsiveness')
             PlayerWarning.objects.get_or_create(player=player, round=round_, type='unresponsive')
+        AUTOMOD_ACTIONS.labels(league.tag, 'warning').inc()
         punishment = 'You may receive a yellow card.'
         allow_continue = league.competitor_type != 'team'
         groups['warning'].append(player)
@@ -414,6 +416,7 @@ def give_card(round_: Round, player: Player, type_: str | None) -> str | None:
             with reversion.create_revision():
                 reversion.set_comment('Automatic %s %s' % (sp.card_color, card.get_type_display()))
                 sp.save()
+            AUTOMOD_ACTIONS.labels(round_.season.league.tag, sp.card_color).inc()
         return sp.card_color
 
 
@@ -434,3 +437,4 @@ def revoke_card(round_, player, type_):
             with reversion.create_revision():
                 reversion.set_comment('Card revocation')
                 sp.save()
+            AUTOMOD_ACTIONS.labels(round_.season.league.tag, 'revoke').inc()

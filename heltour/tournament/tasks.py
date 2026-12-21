@@ -47,6 +47,7 @@ from heltour.tournament.chatbackend import (
     set_user,
     userlink_silent,
 )
+from heltour.tournament.metrics import GAMES_STARTED, OAUTH_TOKENS_EXPIRED, pairing_league_label
 from heltour.tournament.models import (
     Alternate,
     Broadcast,
@@ -399,6 +400,7 @@ def _expire_bad_tokens(*, league_games, bad_token):
         for token in [game.get_white_oauth_token(), game.get_black_oauth_token()]:
             if token.access_token==bad_token:
                 token.expire()
+                OAUTH_TOKENS_EXPIRED.inc()
                 return None # only one oauth_token can be the bad token, so we do not need to proceed the function
 
 
@@ -465,6 +467,7 @@ def _start_league_games(*, tokens, clock, increment, do_clockstart, clockstart, 
                 ):
                     game.game_link = get_gamelink_from_gameid(gameids["id"])
                     game.save()
+                    GAMES_STARTED.labels(pairing_league_label(game)).inc()
                     signals.notify_players_game_started.send(
                         sender=_start_league_games,
                         pairing=game,

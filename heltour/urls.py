@@ -26,7 +26,9 @@ urlpatterns = [
 
 if settings.DEBUG:
     import debug_toolbar
+    import django_prometheus.exports
 
     urlpatterns += [
         path('__debug__/', include(debug_toolbar.urls)),
+        path('metrics', django_prometheus.exports.ExportToDjangoView, name='metrics'),
     ]

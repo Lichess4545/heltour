@@ -126,11 +126,17 @@
           name = "heltour-commands";
           paths = [
             (command "heltour-web" [ venv ] ''
-              exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 300 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger "$@"
+              rm -rf /dev/shm/heltour-metrics-web
+              mkdir -p /dev/shm/heltour-metrics-web
+              export PROMETHEUS_MULTIPROC_DIR=/dev/shm/heltour-metrics-web
+              exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 300 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger --config python:heltour.gunicorn_conf "$@"
             '')
             (command "heltour-apiworker" [ venv ] ''
               export HELTOUR_APP=api_worker
-              exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8880 --workers 2 --timeout 60 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger "$@"
+              rm -rf /dev/shm/heltour-metrics-apiworker
+              mkdir -p /dev/shm/heltour-metrics-apiworker
+              export PROMETHEUS_MULTIPROC_DIR=/dev/shm/heltour-metrics-apiworker
+              exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8880 --workers 2 --timeout 60 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger --config python:heltour.gunicorn_conf "$@"
             '')
             (command "heltour-celery" [ venv ] ''
               quiet=()

@@ -10,7 +10,7 @@ from django.http.response import HttpResponse, JsonResponse
 from django.utils.crypto import get_random_string
 from django.views.decorators.csrf import csrf_exempt
 
-from heltour.api_worker import worker
+from heltour.api_worker import metrics, worker
 from heltour.settings import HELTOUR_VERSION
 
 logger = structlog.get_logger(__name__)
@@ -57,10 +57,16 @@ def _do_lichess_api_call(
             headers['Accept'] = format
         if content_type:
             headers['Content-Type'] = content_type
-        if method == 'POST':
-            r = requests.post(url, params=params, data=post_data, headers=headers)
-        else:
-            r = requests.get(url, params, headers=headers)
+        with metrics.REQUEST_DURATION.time():
+            try:
+                if method == 'POST':
+                    r = requests.post(url, params=params, data=post_data, headers=headers)
+                else:
+                    r = requests.get(url, params, headers=headers)
+            except Exception:
+                metrics.count_request(method, None)
+                raise
+        metrics.count_request(method, r)
         log = log.about(response=r)
 
         if r.status_code >= 400 and r.status_code < 500 and r.status_code != 429:
@@ -87,16 +93,19 @@ def _do_lichess_api_call(
     if retry_count >= max_retries:
         log.error("API exceeded maximum retries")
         cache.set(redis_key, '', timeout=60)
+        metrics.GAVE_UP.inc()
     else:
         # Retry
         log.warning("API queuing retry")
         worker.queue_work(priority, _do_lichess_api_call, redis_key, path, method, post_data,
                           params, priority, max_retries, format, content_type, retry_count + 1)
+        metrics.RETRIES.inc()
 
     if r is not None and r.status_code == 429:
         # Too many requests
         wait_time = retry_wait_times.get(retry_count, 600)
         log.warning("API 429, sleeping", retry_in_seconds=wait_time)
+        metrics.RATE_LIMIT_SLEEP.inc(wait_time)
         time.sleep(wait_time)
     else:
         time.sleep(settings.SLEEP_UNIT*2)

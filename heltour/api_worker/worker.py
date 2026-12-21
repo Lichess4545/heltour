@@ -7,13 +7,18 @@ from datetime import timedelta
 import websocket
 from django.utils import timezone
 
+from heltour.api_worker import metrics
+
 
 def _run_worker():
     while True:
-        _, fn, args = _work_queue.get()
+        _, fn, args, enqueued_at = _work_queue.get()
+        metrics.QUEUE_DEPTH.dec()
+        metrics.QUEUE_WAIT.observe(time.monotonic() - enqueued_at)
         try:
             fn(*args)
         except:
+            metrics.JOB_EXCEPTIONS.inc()
             pass
 
 
@@ -24,7 +29,9 @@ _worker_thread.start()
 
 
 def queue_work(priority, fn, *args):
-    _work_queue.put((-priority, fn, args))
+    _work_queue.put((-priority, fn, args, time.monotonic()))
+    metrics.ENQUEUED.inc()
+    metrics.QUEUE_DEPTH.inc()
 
 
 def _run_socket():
@@ -32,6 +39,7 @@ def _run_socket():
     last_start = None
     fallback = 2
     while True:
+        connected = False
         try:
             if last_start is not None and last_start > timezone.now() - timedelta(seconds=10):
                 time.sleep(fallback)
@@ -43,6 +51,8 @@ def _run_socket():
             last_start = timezone.now()
 
             _websocket = websocket.create_connection('wss://socket.lichess.org/api/socket')
+            connected = True
+            metrics.WS_CONNECTED.set(1)
             with _games_lock:
                 for game_id in list(_games.keys()):
                     _start_watching(game_id)
@@ -54,6 +64,9 @@ def _run_socket():
                         if game_id in _games:
                             _games[game_id] = msg
         except:
+            metrics.WS_CONNECTED.set(0)
+            if connected:
+                metrics.WS_DISCONNECTS.inc()
             continue
 
 
@@ -80,6 +93,7 @@ def watch_games(game_ids):
         for game_id in game_id_set - set(_games.keys()):
             _games[game_id] = None
             _start_watching(game_id)
+        metrics.WATCHED_GAMES.set(len(_games))
         return [_games[game_id] for game_id in game_ids]
 
 
@@ -88,3 +102,4 @@ def add_watch(game_id):
         if game_id not in _games:
             _games[game_id] = None
             _start_watching(game_id)
+            metrics.WATCHED_GAMES.set(len(_games))

@@ -9,6 +9,7 @@ let
   mailpitSmtpPort = config.processes.mailpit.ports.smtp.value;
   djangoPort = config.processes.django.ports.http.value;
   apiworkerPort = config.processes.apiworker.ports.http.value;
+  celeryMetricsPort = config.processes.celery.ports.metrics.value;
 
   databaseUrl = "postgresql://${postgresUser}:${builtins.replaceStrings [ " " ] [ "%20" ] postgresPassword}@127.0.0.1:${toString postgresPort}/${postgresDatabase}";
   redisUrl = "redis://127.0.0.1:${toString redisPort}/1";
@@ -77,7 +78,8 @@ in
       after = servicesFirst;
     };
     celery = {
-      exec = "exec celery --app heltour worker -P threads --loglevel INFO";
+      exec = "HELTOUR_METRICS_LISTEN_PORT=${toString celeryMetricsPort} exec celery --app heltour worker -P threads --loglevel INFO";
+      ports.metrics.allocate = 9090;
       after = servicesFirst;
     };
   };
