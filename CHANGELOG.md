@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.8.2 — 2026-12-21
+
+### Tooling
+
+- **zulip**: invite as members ([#844](https://github.com/Lichess4545/heltour/pull/844)) ([b8a6daf](https://github.com/Lichess4545/heltour/commit/b8a6daf34fcca84b32f0e01eba4ead1ca5ffa7cf))
+
 ## v2.8.1 — 2026-12-21
 
 ### Tooling
