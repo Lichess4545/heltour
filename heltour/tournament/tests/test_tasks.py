@@ -6,6 +6,7 @@ import responses
 from django.contrib.auth.models import User
 from django.db import DatabaseError, connection
 from django.test import (
+    SimpleTestCase,
     TestCase,
     TransactionTestCase,
     skipUnlessDBFeature,
@@ -13,6 +14,7 @@ from django.test import (
 from django.utils import timezone
 from reversion.models import Version
 
+from heltour.tournament.chat_client import SlackUser
 from heltour.tournament.lichessapi import ApiClientError
 from heltour.tournament.models import (
     Alternate,
@@ -41,6 +43,7 @@ from heltour.tournament.tasks import (
     create_team_channel,
     create_teams,
     fetch_players_to_update,
+    notify_slack_link,
     start_games,
     store_account_email,
     update_broadcast,
@@ -730,6 +733,43 @@ class TestStoreAccountEmail(TestCase):
             store_account_email(self.oauth_token.pk)
         self.oauth_token.refresh_from_db()
         self.assertEqual(self.oauth_token.account_email, "")
+
+
+@patch("heltour.tournament.lichessapi.send_mail")
+@patch("heltour.tournament.tasks.get_user")
+@patch(
+    "heltour.tournament.tasks.Player.get_or_create",
+    return_value=Player(lichess_username="glbert", slack_user_id="12"),
+)
+class TestNotifyAccountLinked(SimpleTestCase):
+    @patch("heltour.tournament.tasks.chatbackend", return_value="Zulip")
+    def test_names_the_account_by_display_name_when_the_email_is_hidden(
+        self, chatbackend, get_or_create, get_user, send_mail
+    ):
+        get_user.return_value = SlackUser(id="12", display_name="Gil Bert", email=None)
+        notify_slack_link("glbert")
+        get_user.assert_called_once_with("12")
+        send_mail.assert_called_once_with(
+            "glbert",
+            "Zulip Account Linked",
+            "Your lichess account has been successfully linked "
+            'with the Zulip account "Gil Bert".',
+        )
+
+    @patch("heltour.tournament.tasks.chatbackend", return_value="Slack")
+    def test_names_the_account_by_email_when_the_email_is_known(
+        self, chatbackend, get_or_create, get_user, send_mail
+    ):
+        get_user.return_value = SlackUser(
+            id="12", display_name="Gil Bert", email="gil@example.com"
+        )
+        notify_slack_link("glbert")
+        send_mail.assert_called_once_with(
+            "glbert",
+            "Slack Account Linked",
+            "Your lichess account has been successfully linked "
+            'with the Slack account "gil@example.com".',
+        )
 
 
 # the following test is ~~shamelessly stolen from~~ partially inspired by
