@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.9.0 — 2026-12-21
+
+### Features
+
+- announce the heltour version in a status channel on start ([#845](https://github.com/Lichess4545/heltour/pull/845)) ([7002639](https://github.com/Lichess4545/heltour/commit/7002639e4653359332e6340ab693a551cd95bc49))
+
 ## v2.8.2 — 2026-12-21
 
 ### Tooling
