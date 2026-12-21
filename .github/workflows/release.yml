@@ -10,16 +10,12 @@ jobs:
     permissions:
       contents: write
       packages: write
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-      stable: ${{ steps.release.outputs.stable }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/release-tools
-        id: release
         with:
           version: ${{ github.ref_name }}
 
@@ -74,15 +70,3 @@ jobs:
             args+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "${args[@]}"
-
-  deploy:
-    needs: publish
-    if: needs.publish.outputs.stable == 'true'
-    permissions:
-      contents: write
-      packages: read
-    uses: ./.github/workflows/deploy.yml
-    with:
-      version: ${{ needs.publish.outputs.version }}
-    secrets:
-      PORTAINER_PRODUCTION_WEBHOOK_URL: ${{ secrets.PORTAINER_PRODUCTION_WEBHOOK_URL }}
