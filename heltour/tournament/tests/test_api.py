@@ -499,6 +499,28 @@ class ApiPairingsTestCase(TestCase):
         self.assertEqual(response, {"updated": 0, "error": "result_already_set"})
         self.assertEqual(self._lp1().result, "1/2-1/2")
 
+    def test_update_pairing_strict_accepts_the_stored_result_again(self):
+        self._set_lp1(game_link="https://lichess.org/firstgame", result="1-0")
+        response = self._post_update_pairing(
+            white="Player1",
+            black="Player2",
+            game_link="https://lichess.org/firstgame",
+            result="1-0",
+            strict="true",
+        )
+        self.assertEqual(
+            response,
+            {
+                "updated": 1,
+                "reversed": False,
+                "white": "Player1",
+                "black": "Player2",
+                "game_link_changed": False,
+                "result_changed": False,
+            },
+        )
+        self.assertEqual(self._lp1().result, "1-0")
+
     def test_update_pairing_strict_accepts_the_stored_game_link(self):
         self._set_lp1(game_link="https://lichess.org/firstgame")
         response = self._post_update_pairing(
