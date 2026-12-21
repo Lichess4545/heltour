@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from heltour import settings
-from heltour.tournament import alternates_manager, pairinggen, signals
+from heltour.tournament import alternates_manager, metrics, pairinggen, signals
 from heltour.tournament.chatbackend import (
     chatbackend,
     chatbackend_render,
@@ -653,6 +653,7 @@ class ApproveRegistrationWorkflow():
             reg.status_changed_by = request.user.username
             reg.status_changed_date = timezone.now()
             reg.save()
+            metrics.REGISTRATIONS.labels(reg.season.league.tag, 'approved').inc()
 
         if modeladmin:
             modeladmin.message_user(request,

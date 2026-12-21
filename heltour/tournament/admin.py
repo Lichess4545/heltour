@@ -41,6 +41,7 @@ from heltour.tournament import (
     chatbackend,
     forms,
     lichessapi,
+    metrics,
     pairinggen,
     signals,
     simulation,
@@ -2257,6 +2258,7 @@ class RegistrationAdmin(_BaseAdmin):
                         reg.status_changed_by = request.user.username
                         reg.status_changed_date = timezone.now()
                         reg.save()
+                        metrics.REGISTRATIONS.labels(reg.season.league.tag, 'rejected').inc()
 
                     self.message_user(request,
                                       'Registration for "%s" rejected.' % reg.lichess_username,

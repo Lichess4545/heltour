@@ -19,7 +19,7 @@ from django.utils.crypto import get_random_string
 from django_comments.models import Comment
 
 from heltour import settings
-from heltour.tournament import email_addresses, signals
+from heltour.tournament import email_addresses, metrics, signals
 from heltour.tournament.chatbackend import channellink
 
 logger = structlog.get_logger(__name__)
@@ -750,6 +750,7 @@ class Round(_BaseModel):
         if is_completed_changed:
             self.season.calculate_scores()
         if publish_pairings_changed and self.publish_pairings and not self.is_completed:
+            metrics.PAIRINGS_PUBLISHED.labels(self.season.league.tag).inc()
             signals.do_pairings_published.send(Round, round_id=self.pk)
 
     @property
@@ -1777,6 +1778,11 @@ class PlayerPairing(_BaseModel):
             self.black_confirmed = False
 
         super(PlayerPairing, self).save(*args, **kwargs)
+
+        if result_changed and self.result:
+            metrics.GAME_RESULTS.labels(metrics.pairing_league_label(self), metrics.choice_label(self.result, RESULT_OPTIONS)).inc()
+        if scheduled_time_changed and self.scheduled_time is not None:
+            metrics.GAMES_SCHEDULED.labels(metrics.pairing_league_label(self)).inc()
 
         if hasattr(self, 'teamplayerpairing') and result_changed:
             self.teamplayerpairing.team_pairing.refresh_points()

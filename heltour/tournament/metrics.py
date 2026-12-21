@@ -44,6 +44,34 @@ ZULIP_RATE_LIMITED = Counter(
 EMAILS = Counter(
     "heltour_emails", "Emails handed to the SMTP backend, by outcome", ["outcome"]
 )
+REGISTRATIONS = Counter(
+    "heltour_registrations",
+    "Registrations created, approved or rejected",
+    ["league", "event"],
+)
+PAIRINGS_PUBLISHED = Counter(
+    "heltour_pairings_published", "Rounds whose pairings were published", ["league"]
+)
+GAME_RESULTS = Counter(
+    "heltour_game_results", "Game results recorded on a pairing", ["league", "result"]
+)
+GAMES_SCHEDULED = Counter(
+    "heltour_games_scheduled", "Scheduled times set on a pairing", ["league"]
+)
+GAMES_STARTED = Counter(
+    "heltour_games_started", "Games started through lichess bulk pairing", ["league"]
+)
+OAUTH_TOKENS_EXPIRED = Counter(
+    "heltour_oauth_tokens_expired", "OAuth tokens expired after lichess rejected them"
+)
+ALTERNATE_EVENTS = Counter(
+    "heltour_alternate_events", "Alternate search events", ["league", "event"]
+)
+AUTOMOD_ACTIONS = Counter(
+    "heltour_automod_actions",
+    "Warnings and cards given or revoked by automod",
+    ["league", "action"],
+)
 
 
 def mark_chat_error():
@@ -64,3 +92,13 @@ def chat_operation(method):
 
     return wrapper
 
+
+def choice_label(value, choices):
+    return value if any(value == choice for choice, _ in choices) else "other"
+
+
+def pairing_league_label(pairing):
+    try:
+        return pairing.get_league().tag
+    except Exception:
+        return "unknown"

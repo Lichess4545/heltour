@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from heltour import settings
-from heltour.tournament import lichessapi, signals
+from heltour.tournament import lichessapi, metrics, signals
 from heltour.tournament.chat_client import SlackUser
 from heltour.tournament.chatbackend import (
     bold,
@@ -121,6 +121,7 @@ def registration_saved(instance, created, **kwargs):
     if not created:
         return
     league = instance.season.league
+    metrics.REGISTRATIONS.labels(league.tag, "created").inc()
     reg_url = abs_url(reverse('admin:review_registration', args=[
         instance.pk]) + '?_changelist_filters=status__exact%3Dpending%26season__id__exact%3D' + str(
         instance.season.pk))
