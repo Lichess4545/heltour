@@ -4,6 +4,16 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.10.0 — 2026-12-22
+
+### Features
+
+- add prometheus metrics ([#847](https://github.com/Lichess4545/heltour/pull/847)) ([f79b38a](https://github.com/Lichess4545/heltour/commit/f79b38a7fffa81e124c8d874bc48b7cc3eca6e3b))
+
+### Fixes
+
+- add coreutils to the web and apiworker commands ([#850](https://github.com/Lichess4545/heltour/pull/850)) ([6e3500c](https://github.com/Lichess4545/heltour/commit/6e3500ccf80a9ea1b6b23f5b529bdbcb4a551710))
+
 ## v2.9.1 — 2026-12-21
 
 ### Tooling
