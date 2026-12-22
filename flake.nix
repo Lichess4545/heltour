@@ -125,13 +125,13 @@
         commands = pkgs.symlinkJoin {
           name = "heltour-commands";
           paths = [
-            (command "heltour-web" [ venv ] ''
+            (command "heltour-web" [ venv pkgs.coreutils ] ''
               rm -rf /dev/shm/heltour-metrics-web
               mkdir -p /dev/shm/heltour-metrics-web
               export PROMETHEUS_MULTIPROC_DIR=/dev/shm/heltour-metrics-web
               exec gunicorn heltour.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 300 --worker-tmp-dir /dev/shm --access-logfile - --logger-class heltour.gunicorn_logger.GunicornLogger --config python:heltour.gunicorn_conf "$@"
             '')
-            (command "heltour-apiworker" [ venv ] ''
+            (command "heltour-apiworker" [ venv pkgs.coreutils ] ''
               export HELTOUR_APP=api_worker
               rm -rf /dev/shm/heltour-metrics-apiworker
               mkdir -p /dev/shm/heltour-metrics-apiworker
