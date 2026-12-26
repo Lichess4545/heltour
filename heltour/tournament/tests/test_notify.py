@@ -960,8 +960,13 @@ class OtherNotifications(TestCase):
             "https://lichess.org/?user={opponent}#friend",
         )
 
+    @patch(
+        "heltour.tournament.notify.link",
+        autospec=True,
+        side_effect=lambda text, url: f"[{text}]({url})",
+    )
     @patch("heltour.tournament.notify.send_pairing_notification", autospec=True)
-    def test_notify_players_game_started(self, spn, sn, mu):
+    def test_notify_players_game_started(self, spn, link, sn, mu):
         notify_players_game_started(
             pairing=self.tpp1,
             do_clockstart=False,
@@ -971,6 +976,10 @@ class OtherNotifications(TestCase):
         msg = (
             "We created your game.\n"
             "[Please join it here](https://lichess.org/game/noid)."
+        )
+        link.assert_called_once_with(
+            url="https://lichess.org/game/noid",
+            text="Please join it here",
         )
         spn.assert_called_once_with(
             "game_started",
