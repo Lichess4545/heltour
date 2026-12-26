@@ -949,7 +949,7 @@ def notify_players_game_scheduled(round_, pairing, **kwargs):
         "if your opponent agrees to it as well."
     )
     confirm_url = abs_url(reverse("by_league:confirm_scheduled_time", args=[league.tag]))
-    im_msg = f"{time_part} <{confirm_url}|here>. {condition_part}"
+    im_msg = f'{time_part} {link(url=confirm_url, text="here")}. {condition_part}'
 
     li_subject = f"Round {round_} - {league}"
     li_msg = f"{time_part} here: {confirm_url} - {condition_part}"
@@ -985,8 +985,10 @@ def notify_players_game_time(pairing, **kwargs):
 
 @receiver(signals.notify_players_game_started, dispatch_uid='heltour.tournament.notify')
 def notify_players_game_started(*, pairing, do_clockstart, clockstart_in, gameid, **kwargs):
-    im_msg = ('We created your game.\n'
-              f'<{get_gamelink_from_gameid(gameid)}|Please join it here>.')
+    im_msg = (
+        'We created your game.\n'
+        f'{link(url=get_gamelink_from_gameid(gameid), text="Please join it here")}.'
+    )
     if do_clockstart:
         im_msg = f'{im_msg}\nClocks will start in about {clockstart_in} minutes, but you can start making moves at any time.'
     
