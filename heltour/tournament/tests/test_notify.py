@@ -968,17 +968,15 @@ class OtherNotifications(TestCase):
             clockstart_in=0,
             gameid="noid",
         )
+        msg = (
+            "We created your game.\n"
+            "[Please join it here](https://lichess.org/game/noid)."
+        )
         spn.assert_called_once_with(
             "game_started",
             self.tpp1,
-            (
-                "We created your game.\n"
-                "<https://lichess.org/game/noid|Please join it here>."
-            ),
-            (
-                "We created your game.\n"
-                "<https://lichess.org/game/noid|Please join it here>."
-            ),
+            msg,
+            msg,
             "",
             "",
         )
@@ -992,16 +990,13 @@ class OtherNotifications(TestCase):
         spn.assert_called_once_with(
             "game_started",
             self.tpp1,
+
             (
-                "We created your game.\n"
-                "<https://lichess.org/game/noid|Please join it here>.\n"
-                "Clocks will start in about 1 minutes, "
+                f"{msg}\nClocks will start in about 1 minutes, "
                 "but you can start making moves at any time."
             ),
             (
-                "We created your game.\n"
-                "<https://lichess.org/game/noid|Please join it here>.\n"
-                "Clocks will start in about 1 minutes, "
+                f"{msg}\nClocks will start in about 1 minutes, "
                 "but you can start making moves at any time."
             ),
             "",
