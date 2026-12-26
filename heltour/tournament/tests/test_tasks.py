@@ -209,6 +209,7 @@ class TestUpdateTVState(TestCase):
         addwatch.assert_not_called()
 
 
+@patch("heltour.tournament.notify.link", autospec=True)
 @patch("heltour.tournament.notify.send_pairing_notification")
 @patch("heltour.tournament.tasks.userlink_silent")
 @patch("heltour.tournament.tasks.link")
