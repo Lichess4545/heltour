@@ -287,7 +287,6 @@ FieldListFilter.register(lambda f: f.remote_field, LeagueRestrictedListFilter, t
 # -------------------------------------------------------------------------------
 @admin.register(League)
 class LeagueAdmin(_BaseAdmin):
-    actions = ['export_forfeit_data']
     league_id_field = 'id'
 
     def has_add_permission(self, request):
@@ -301,73 +300,6 @@ class LeagueAdmin(_BaseAdmin):
             return ()
         return ('competitor_type', 'tag', 'theme', 'display_order', 'description', 'is_active',
                 'is_default', 'enable_notifications')
-
-    def get_urls(self):
-        urls = super(LeagueAdmin, self).get_urls()
-        my_urls = [
-            path('<int:object_id>/export_forfeit_data/',
-                self.admin_site.admin_view(self.export_forfeit_data_view),
-                name='export_forfeit_data'),
-        ]
-        return my_urls + urls
-
-    def export_forfeit_data(self, request, queryset):
-        return redirect('admin:export_forfeit_data', object_id=queryset[0].pk)
-
-    def export_forfeit_data_view(self, request, object_id):
-        league = get_object_or_404(League, pk=object_id)
-        if not request.user.has_perm('tournament.change_league', league):
-            raise PermissionDenied
-
-        pairings = LonePlayerPairing.objects.exclude(result='').exclude(white=None).exclude(
-            black=None).filter(round__season__league=league) \
-            .order_by('round__start_date').select_related('white', 'black', 'round').nocache()
-        rows = []
-
-        for p in pairings:
-            rows.append({
-                'forfeit': 'BOTH' if p.result == '0F-0F' else 'SELF' if p.result == '0F-1X' else 'DRAW' if p.result == '1/2Z-1/2Z' else 'OPP' if p.result == '1X-0F' else 'NO',
-                'average_rating': (p.white_rating_display(league) + p.black_rating_display(
-                    league)) / 2,
-                'rating_delta': abs(
-                    p.white_rating_display(league) - p.black_rating_display(league)),
-                'timezone_delta': 'TODO',
-                'round_joined': 'TODO',
-                'player_games_played': 'TODO',
-                'player_games_forfeited': 'TODO',
-                'player_byes': 'TODO',
-                'player_seasons_participated': 'TODO',
-                'player_team_seasons_participated': 'TODO',
-                'player_games_on_lichess': p.white.games_played,
-                'round_start_date': p.round.start_date
-            })
-            rows.append({
-                'forfeit': 'BOTH' if p.result == '0F-0F' else 'SELF' if p.result == '1X-0F' else 'DRAW' if p.result == '1/2Z-1/2Z' else 'OPP' if p.result == '0F-1X' else 'NO',
-                'average_rating': (p.white_rating_display(league) + p.black_rating_display(
-                    league)) / 2,
-                'rating_delta': abs(
-                    p.white_rating_display(league) - p.black_rating_display(league)),
-                'timezone_delta': 'TODO',
-                'round_joined': 'TODO',
-                'player_games_played': 'TODO',
-                'player_games_forfeited': 'TODO',
-                'player_byes': 'TODO',
-                'player_seasons_participated': 'TODO',
-                'player_team_seasons_participated': 'TODO',
-                'player_games_on_lichess': p.black.games_played,
-                'round_start_date': p.round.start_date
-            })
-
-        context = {
-            'has_permission': True,
-            'opts': self.model._meta,
-            'site_url': '/',
-            'original': league,
-            'title': 'Export forfeit data',
-            'rows': rows
-        }
-
-        return render(request, 'tournament/admin/export_forfeit_data.html', context)
 
 
 # -------------------------------------------------------------------------------
