@@ -64,6 +64,7 @@ class ChatMetricsTest(MetricAssertions, SimpleTestCase):
 
 
 class SwallowedChatFailureMetricsTest(ShushedLogs, MetricAssertions, SimpleTestCase):
+    @override_settings(USE_CHATBACKEND="slack")
     def test_a_slack_message_that_is_not_delivered_is_counted_as_an_error(self):
         for name, webhook in (("webhook rejects it", WEBHOOK), ("no webhook configured", "")):
             with (self.subTest(name), override_settings(SLACK_WEBHOOK_URL=webhook),
