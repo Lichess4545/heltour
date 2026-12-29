@@ -4,6 +4,16 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.11.0 — 2026-12-29
+
+### Features
+
+- restore the chat contact link on player profiles (#852) ([#853](https://github.com/Lichess4545/heltour/pull/853)) ([5e4ce9f](https://github.com/Lichess4545/heltour/commit/5e4ce9f906f58d7a1479255a068916e1dca96295))
+
+### Fixes
+
+- malformed autostart links ([#856](https://github.com/Lichess4545/heltour/pull/856)) ([56e443a](https://github.com/Lichess4545/heltour/commit/56e443a6c08fc73526b57dda9966f1a49da0f004))
+
 ## v2.10.0 — 2026-12-22
 
 ### Features
