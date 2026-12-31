@@ -1,5 +1,6 @@
 from typing import Any, TypeVar
 
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -9,7 +10,20 @@ from rest_framework.views import APIView
 
 from heltour.api_v2 import selectors, services
 from heltour.api_v2.permissions import CanFindPlayersByEmail, CanLinkChatAccounts
+from heltour.api_v2.schema import (
+    AMBIGUOUS,
+    FORBIDDEN,
+    INVALID,
+    LEAGUE_OR_ANY,
+    NOT_FOUND,
+    SEASON_OR_ANY,
+    UNAUTHENTICATED,
+    LeagueWithRoundsSchema,
+    RoundWithPairingsSchema,
+)
 from heltour.api_v2.serializers import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
     ActiveQuerySerializer,
     ChatAccountSerializer,
     ChatUserIdSerializer,
@@ -40,18 +54,50 @@ class Ambiguous(APIException):
 
 
 class LeaguesView(APIView):
+    @extend_schema(
+        operation_id="listLeagues",
+        summary="List the leagues",
+        description="Without `active`, the list holds every league.",
+        parameters=[ActiveQuerySerializer],
+        responses={200: LeaguesSerializer, 400: INVALID, 401: UNAUTHENTICATED},
+    )
     def get(self, request: Request) -> Response:
         leagues = selectors.leagues(active_filter(request))
         return Response(LeaguesSerializer(leagues).data)
 
 
 class LeagueView(APIView):
+    @extend_schema(
+        operation_id="getLeague",
+        summary="Get a league with its rounds",
+        description="The rounds are the rounds with published pairings.",
+        responses={
+            200: LeagueWithRoundsSchema,
+            401: UNAUTHENTICATED,
+            404: NOT_FOUND,
+        },
+    )
     def get(self, request: Request, tag: str) -> Response:
         league = found(selectors.league_with_rounds(tag))
         return Response(LeagueWithRoundsSerializer(league).data)
 
 
 class RoundsView(APIView):
+    @extend_schema(
+        operation_id="listRounds",
+        summary="List the rounds of a league",
+        description=(
+            "The list holds the rounds with published pairings. "
+            "Without `active`, it holds the rounds of every season."
+        ),
+        parameters=[ActiveQuerySerializer],
+        responses={
+            200: RoundsSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            404: NOT_FOUND,
+        },
+    )
     def get(self, request: Request, tag: str) -> Response:
         league = found(selectors.league(tag))
         rounds = selectors.rounds_of(league, active_filter(request))
@@ -59,6 +105,15 @@ class RoundsView(APIView):
 
 
 class RoundView(APIView):
+    @extend_schema(
+        operation_id="getRound",
+        summary="Get a round with its pairings",
+        responses={
+            200: RoundWithPairingsSchema,
+            401: UNAUTHENTICATED,
+            404: NOT_FOUND,
+        },
+    )
     def get(self, request: Request, tag: str, round_id: int) -> Response:
         round_ = found(selectors.round_with_pairings(tag, round_id))
         return Response(RoundWithPairingsSerializer(round_).data)
@@ -69,6 +124,14 @@ class PublicView(APIView):
 
 
 class SeasonsView(PublicView):
+    @extend_schema(
+        operation_id="listSeasons",
+        summary="List the active seasons",
+        description="The list holds the newest season first.",
+        parameters=[LEAGUE_OR_ANY],
+        responses={200: SeasonsSerializer, 404: NOT_FOUND},
+        auth=[],
+    )
     def get(self, request: Request, league: str) -> Response:
         league_tag = named(league)
         if league_tag is not None:
@@ -77,11 +140,30 @@ class SeasonsView(PublicView):
 
 
 class SeasonView(PublicView):
+    @extend_schema(
+        operation_id="getSeason",
+        summary="Get an active season",
+        responses={200: SeasonSerializer, 404: NOT_FOUND},
+        auth=[],
+    )
     def get(self, request: Request, league: str, season: str) -> Response:
         return Response(SeasonSerializer(found(selectors.season(league, season))).data)
 
 
 class GamesView(PublicView):
+    @extend_schema(
+        operation_id="listGames",
+        summary="List the games of active seasons",
+        description=(
+            "A page holds at most `pageSize` games. A `pageSize` of 0 asks for "
+            f"{DEFAULT_PAGE_SIZE} games, and a page never holds more than "
+            f"{MAX_PAGE_SIZE} games. The `nextPageToken` of a page is the "
+            "`pageToken` of the next page, and the last page has no `nextPageToken`."
+        ),
+        parameters=[LEAGUE_OR_ANY, SEASON_OR_ANY, PageQuerySerializer],
+        responses={200: GamesPageSerializer, 400: INVALID, 404: NOT_FOUND},
+        auth=[],
+    )
     def get(self, request: Request, league: str, season: str) -> Response:
         query = PageQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
@@ -95,6 +177,13 @@ class GamesView(PublicView):
 
 
 class GameView(PublicView):
+    @extend_schema(
+        operation_id="getGame",
+        summary="Get a game of an active season",
+        description="The `game` is the lichess id of the game.",
+        responses={200: PlayedGameSerializer, 404: NOT_FOUND, 409: AMBIGUOUS},
+        auth=[],
+    )
     def get(self, request: Request, league: str, season: str, game: str) -> Response:
         try:
             played = found(selectors.game(league, season, game))
@@ -106,6 +195,22 @@ class GameView(PublicView):
 class PlayerByEmailView(APIView):
     permission_classes = (IsAuthenticated, CanFindPlayersByEmail)
 
+    @extend_schema(
+        operation_id="findPlayerByEmail",
+        summary="Find the player with an email address",
+        description=(
+            "The API key needs the `tournament.find_player_by_email` permission."
+        ),
+        request=EmailSerializer,
+        responses={
+            200: UserSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+            409: AMBIGUOUS,
+        },
+    )
     def post(self, request: Request) -> Response:
         body = EmailSerializer(data=request.data)
         body.is_valid(raise_exception=True)
@@ -120,10 +225,43 @@ class PlayerByEmailView(APIView):
 class ChatAccountView(APIView):
     permission_classes = (IsAuthenticated, CanLinkChatAccounts)
 
+    @extend_schema(
+        operation_id="getChatAccount",
+        summary="Get the chat account of a player",
+        description=(
+            "The API key needs the `tournament.link_chat_account` permission. "
+            "A player without a chat account has no `chatUserId`."
+        ),
+        responses={
+            200: ChatAccountSerializer,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+        },
+    )
     def get(self, request: Request, lichess_username: str) -> Response:
         player = found(selectors.player(lichess_username))
         return Response(ChatAccountSerializer(player).data)
 
+    @extend_schema(
+        operation_id="linkChatAccount",
+        summary="Link a chat account to a player",
+        description=(
+            "The API key needs the `tournament.link_chat_account` permission. "
+            "The request creates the player when no player has the username."
+        ),
+        request=ChatUserIdSerializer,
+        responses={
+            200: ChatAccountSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            409: OpenApiResponse(
+                ChatAccountSerializer,
+                description="The player keeps the other chat account they have.",
+            ),
+        },
+    )
     def put(self, request: Request, lichess_username: str) -> Response:
         chat_user_id = chat_user_id_in(request.data)
         player = services.link_chat_account(lichess_username, chat_user_id)
@@ -131,6 +269,27 @@ class ChatAccountView(APIView):
             return chat_account(player, status.HTTP_409_CONFLICT)
         return chat_account(player, status.HTTP_200_OK)
 
+    @extend_schema(
+        operation_id="unlinkChatAccount",
+        summary="Unlink a chat account from a player",
+        description=(
+            "The API key needs the `tournament.link_chat_account` permission. "
+            "The request needs a JSON body that names the linked account, "
+            'such as `{"chatUserId": "U123"}`.'
+        ),
+        request=ChatUserIdSerializer,
+        responses={
+            204: OpenApiResponse(description="The player has no chat account."),
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+            409: OpenApiResponse(
+                ChatAccountSerializer,
+                description="The player keeps the other chat account they have.",
+            ),
+        },
+    )
     def delete(self, request: Request, lichess_username: str) -> Response:
         chat_user_id = chat_user_id_in(request.data)
         player = found(services.unlink_chat_account(lichess_username, chat_user_id))
@@ -142,6 +301,19 @@ class ChatAccountView(APIView):
 class PlayersByChatUserView(APIView):
     permission_classes = (IsAuthenticated, CanLinkChatAccounts)
 
+    @extend_schema(
+        operation_id="listPlayersByChatUser",
+        summary="List the players linked to a chat account",
+        description=(
+            "The API key needs the `tournament.link_chat_account` permission."
+        ),
+        responses={
+            200: PlayersSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+        },
+    )
     def get(self, request: Request, chat_user_id: str) -> Response:
         valid = chat_user_id_in({"chatUserId": chat_user_id})
         return Response(PlayersSerializer(selectors.players_linked_to(valid)).data)

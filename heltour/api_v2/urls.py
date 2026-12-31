@@ -1,10 +1,11 @@
 from django.urls import path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from heltour.api_v2 import views
 
 app_name = "api_v2"
 
-urlpatterns = [
+endpoints = [
     path("leagues/", views.LeaguesView.as_view(), name="leagues"),
     path("leagues/<slug:tag>/", views.LeagueView.as_view(), name="league"),
     path("leagues/<slug:tag>/rounds/", views.RoundsView.as_view(), name="rounds"),
@@ -47,5 +48,15 @@ urlpatterns = [
         "players/by-email/",
         views.PlayerByEmailView.as_view(),
         name="player_by_email",
+    ),
+]
+
+urlpatterns = [
+    *endpoints,
+    path("schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "docs/",
+        SpectacularSwaggerView.as_view(url_name="api_v2:schema"),
+        name="docs",
     ),
 ]
