@@ -65,6 +65,16 @@ ty is installed for `heltour/api_v2/` as well, and it runs only by hand:
 devenv shell -- ty check
 ```
 
+## API documentation
+
+drf-spectacular generates an OpenAPI schema for the v2 REST API from the `@extend_schema` decorators in `heltour/api_v2/views.py`. A running server serves the schema at `/api/v2/schema/` and a Swagger UI for it at `/api/v2/docs/`. Neither URL needs an API key. The Swagger UI page loads its scripts and styles from the jsDelivr CDN.
+
+This command writes the schema to `schema.yml`, and it fails when drf-spectacular reports a warning or an invalid schema:
+
+```
+devenv shell -- python manage.py spectacular --validate --fail-on-warn --file schema.yml
+```
+
 ## Contributing
 
 - Read [AI_POLICY.md](AI_POLICY.md) before you open a pull request.
