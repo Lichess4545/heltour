@@ -2,7 +2,7 @@ from typing import Any, TypeVar
 
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,16 +14,23 @@ from heltour.api_v2.serializers import (
     ChatAccountSerializer,
     ChatUserIdSerializer,
     EmailSerializer,
+    GamesPageSerializer,
     LeaguesSerializer,
     LeagueWithRoundsSerializer,
+    PageQuerySerializer,
+    PlayedGameSerializer,
     PlayersSerializer,
     RoundsSerializer,
     RoundWithPairingsSerializer,
+    SeasonSerializer,
+    SeasonsSerializer,
     UserSerializer,
 )
-from heltour.tournament.models import Player
+from heltour.tournament.models import Player, PlayerPairing
 
 Found = TypeVar("Found")
+
+ANY = "-"
 
 
 class Ambiguous(APIException):
@@ -55,6 +62,45 @@ class RoundView(APIView):
     def get(self, request: Request, tag: str, round_id: int) -> Response:
         round_ = found(selectors.round_with_pairings(tag, round_id))
         return Response(RoundWithPairingsSerializer(round_).data)
+
+
+class PublicView(APIView):
+    permission_classes = (AllowAny,)
+
+
+class SeasonsView(PublicView):
+    def get(self, request: Request, league: str) -> Response:
+        league_tag = named(league)
+        if league_tag is not None:
+            found(selectors.league(league_tag))
+        return Response(SeasonsSerializer(selectors.seasons(league_tag)).data)
+
+
+class SeasonView(PublicView):
+    def get(self, request: Request, league: str, season: str) -> Response:
+        return Response(SeasonSerializer(found(selectors.season(league, season))).data)
+
+
+class GamesView(PublicView):
+    def get(self, request: Request, league: str, season: str) -> Response:
+        query = PageQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        position: int = query.validated_data["pageToken"]
+        size: int = query.validated_data["pageSize"]
+        league_tag, season_tag = named(league), named(season)
+        if not selectors.seasons_exist(league_tag, season_tag):
+            raise NotFound
+        page = selectors.games_page(league_tag, season_tag, position, size)
+        return Response(GamesPageSerializer(page).data)
+
+
+class GameView(PublicView):
+    def get(self, request: Request, league: str, season: str, game: str) -> Response:
+        try:
+            played = found(selectors.game(league, season, game))
+        except PlayerPairing.MultipleObjectsReturned as ambiguous:
+            raise Ambiguous from ambiguous
+        return Response(PlayedGameSerializer(played).data)
 
 
 class PlayerByEmailView(APIView):
@@ -117,6 +163,10 @@ def active_filter(request: Request) -> bool | None:
     query.is_valid(raise_exception=True)
     active: bool | None = query.validated_data["active"]
     return active
+
+
+def named(tag: str) -> str | None:
+    return None if tag == ANY else tag
 
 
 def found(value: Found | None) -> Found:

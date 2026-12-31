@@ -718,6 +718,11 @@ def game_warning(request):
     return JsonResponse({"updated": 1})
 
 
+PUBLISHED_PAIRING = Q(
+    teamplayerpairing__team_pairing__round__publish_pairings=True
+) | Q(loneplayerpairing__round__publish_pairings=True)
+
+
 @require_GET
 def get_season_games(request):
     # No API token required - this one is public
@@ -732,7 +737,7 @@ def get_season_games(request):
 
     games = []
 
-    seasons = Season.objects.order_by("-start_date", "-id")
+    seasons = Season.objects.filter(is_active=True).order_by("-start_date", "-id")
     if league_tag is not None:
         seasons = seasons.filter(league__tag=league_tag)
     if season_tag is not None:
@@ -741,12 +746,13 @@ def get_season_games(request):
         seasons = seasons.filter(is_active=True)
 
     for s in seasons:
-        for p in s.pairings.select_related(
+        for p in s.pairings.filter(PUBLISHED_PAIRING).select_related(
             "white",
             "black",
             "teamplayerpairing__team_pairing__round",
             "teamplayerpairing__team_pairing__white_team",
             "teamplayerpairing__team_pairing__black_team",
+            "loneplayerpairing__round",
         ):
             game_id = get_gameid_from_gamelink(p.game_link)
             if game_id or include_unplayed:
