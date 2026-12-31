@@ -45,6 +45,7 @@ zulip = "^0.9.1"
 structlog = "^26.1.0"
 prometheus-client = "^0.27.0"
 django-prometheus = "^2.5.0"
+drf-spectacular = "==0.30.*"
 
 [tool.poetry.group.dev.dependencies]
 djangorestframework-stubs = "==3.14.4"
@@ -61,7 +62,7 @@ plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 files = ["heltour/api_v2"]
 strict = true
 follow_imports = "silent"
-untyped_calls_exclude = ["heltour.tournament"]
+untyped_calls_exclude = ["heltour.tournament", "drf_spectacular"]
 
 [tool.ty.environment]
 python-version = "3.11"
