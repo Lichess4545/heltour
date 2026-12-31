@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.12.0 — 2026-12-31
+
+### Features
+
+- **api**: v2 games api ([#858](https://github.com/Lichess4545/heltour/pull/858)) ([a6d2178](https://github.com/Lichess4545/heltour/commit/a6d2178419d4eb17de8526f513876c3f636ca5d0))
+
 ## v2.11.0 — 2026-12-29
 
 ### Features
