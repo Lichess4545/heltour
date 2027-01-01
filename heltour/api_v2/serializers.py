@@ -45,6 +45,7 @@ MAX_PAGE_SIZE = 1000
 
 class WithoutNullsSerializer(serializers.Serializer[Instance]):
     omitted_when_null: tuple[str, ...] = ()
+    never_present: tuple[str, ...] = ()
 
     def to_representation(self, instance: Instance) -> dict[str, Any]:
         represented = super().to_representation(instance)
@@ -285,6 +286,8 @@ class PairingSerializer(WithoutNullsSerializer[Pairing]):
 
 
 class LonePairingSerializer(PairingSerializer[LonePlayerPairing]):
+    never_present = ("board", "teamMatch")
+
     @extend_schema_field(PAIRING_PLAYERS)
     def get_players(
         self, pairing: LonePlayerPairing

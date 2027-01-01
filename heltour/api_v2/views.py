@@ -18,6 +18,7 @@ from heltour.api_v2.schema import (
     NOT_FOUND,
     SEASON_OR_ANY,
     UNAUTHENTICATED,
+    UNKNOWN_KEY,
     LeagueWithRoundsSchema,
     RoundWithPairingsSchema,
 )
@@ -129,7 +130,7 @@ class SeasonsView(PublicView):
         summary="List the active seasons",
         description="The list holds the newest season first.",
         parameters=[LEAGUE_OR_ANY],
-        responses={200: SeasonsSerializer, 404: NOT_FOUND},
+        responses={200: SeasonsSerializer, 401: UNKNOWN_KEY, 404: NOT_FOUND},
         auth=[],
     )
     def get(self, request: Request, league: str) -> Response:
@@ -143,7 +144,7 @@ class SeasonView(PublicView):
     @extend_schema(
         operation_id="getSeason",
         summary="Get an active season",
-        responses={200: SeasonSerializer, 404: NOT_FOUND},
+        responses={200: SeasonSerializer, 401: UNKNOWN_KEY, 404: NOT_FOUND},
         auth=[],
     )
     def get(self, request: Request, league: str, season: str) -> Response:
@@ -161,7 +162,12 @@ class GamesView(PublicView):
             "`pageToken` of the next page, and the last page has no `nextPageToken`."
         ),
         parameters=[LEAGUE_OR_ANY, SEASON_OR_ANY, PageQuerySerializer],
-        responses={200: GamesPageSerializer, 400: INVALID, 404: NOT_FOUND},
+        responses={
+            200: GamesPageSerializer,
+            400: INVALID,
+            401: UNKNOWN_KEY,
+            404: NOT_FOUND,
+        },
         auth=[],
     )
     def get(self, request: Request, league: str, season: str) -> Response:
@@ -181,7 +187,12 @@ class GameView(PublicView):
         operation_id="getGame",
         summary="Get a game of an active season",
         description="The `game` is the lichess id of the game.",
-        responses={200: PlayedGameSerializer, 404: NOT_FOUND, 409: AMBIGUOUS},
+        responses={
+            200: PlayedGameSerializer,
+            401: UNKNOWN_KEY,
+            404: NOT_FOUND,
+            409: AMBIGUOUS,
+        },
         auth=[],
     )
     def get(self, request: Request, league: str, season: str, game: str) -> Response:

@@ -59,6 +59,10 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": "/api/v2",
     "PREPROCESSING_HOOKS": ["heltour.api_v2.schema.api_v2_only"],
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "heltour.api_v2.schema.document_delete_body",
+    ],
 }
 
 MIDDLEWARE = [

@@ -32,6 +32,13 @@ def api_v2_only(endpoints: list[Endpoint], **kwargs: Any) -> list[Endpoint]:
     return [endpoint for endpoint in endpoints if endpoint[0].startswith(API_V2)]
 
 
+def document_delete_body(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """drf-spectacular leaves out the request body of every DELETE."""
+    chat_account = result["paths"]["/api/v2/players/{lichess_username}/chat-account/"]
+    chat_account["delete"]["requestBody"] = chat_account["put"]["requestBody"]
+    return result
+
+
 class ApiKeyScheme(OpenApiAuthenticationExtension):
     target_class = "heltour.api_v2.authentication.ApiKeyAuthentication"
     name = "ApiKey"
@@ -58,6 +65,10 @@ class WithoutNullsSchema(OpenApiSerializerExtension):
         omitted = self.target.omitted_when_null
         for name in omitted:
             schema["properties"][name].pop("nullable", None)
+        if self.target.never_present:
+            schema["not"] = {
+                "anyOf": [{"required": [name]} for name in self.target.never_present]
+            }
         required = [name for name in schema.get("required", []) if name not in omitted]
         if required:
             return {**schema, "required": required}
@@ -92,6 +103,10 @@ INVALID = OpenApiResponse(
 )
 UNAUTHENTICATED = OpenApiResponse(
     ErrorSerializer, description="The API key is missing or unknown."
+)
+UNKNOWN_KEY = OpenApiResponse(
+    ErrorSerializer,
+    description="The request has an unknown API key. This endpoint needs no key.",
 )
 FORBIDDEN = OpenApiResponse(
     ErrorSerializer, description="The API key lacks the permission."
