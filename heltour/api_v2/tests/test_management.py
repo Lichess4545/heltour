@@ -7,12 +7,15 @@ from django.utils import timezone
 from heltour.api_v2.selectors import uncached
 from heltour.api_v2.tests.testutils import ApiV2TestCase, ShushedApiV2TestCase, grant
 from heltour.tournament.models import (
+    Alternate,
+    AlternateAssignment,
     ApiKey,
     Player,
     PlayerAvailability,
     PlayerPresence,
     Round,
     SeasonPlayer,
+    TeamPlayerPairing,
 )
 from heltour.tournament.tests.testutils import (
     create_lone_pairing,
@@ -20,6 +23,7 @@ from heltour.tournament.tests.testutils import (
     createCommonLeagueData,
     get_player,
     get_round,
+    get_season,
     start_round,
 )
 
@@ -237,3 +241,153 @@ class PlayerAvailabilityErrorTestCase(ShushedApiV2TestCase, PlayerAvailabilityFi
         grant(recorder, "record_player_contact")
         self.assertEqual(self._set(recorder)[0], 403)
         self.assertEqual(availabilities(), [])
+
+
+ALTERNATE_ASSIGNMENT = "/api/v2/leagues/{}:assignAlternate/"
+TEAM_ASSIGNMENT = ALTERNATE_ASSIGNMENT.format("teamleague")
+ASSIGNMENT = {"team": 1, "board": 1, "player": "Alternate1"}
+
+
+def assignments() -> list[tuple[int, str, int, str]]:
+    rows = uncached(
+        AlternateAssignment.objects.select_related("round", "team", "player")
+    )
+    return [
+        (
+            row.round.number,
+            row.team.name,
+            row.board_number,
+            row.player.lichess_username,
+        )
+        for row in rows
+    ]
+
+
+class AlternateAssignmentFixture(ApiV2TestCase):
+    """Player1 and Player2 have boards 1 and 2 of Team 1."""
+
+    permission = "assign_alternate"
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        createCommonLeagueData()
+        create_team_pairing(start_round("team"), {}, {})
+        alternate = Player.objects.create(lichess_username="Alternate1")
+        Alternate.objects.create(
+            season_player=SeasonPlayer.objects.create(
+                season=get_season("team"), player=alternate
+            ),
+            board_number=1,
+        )
+
+    def _assign(
+        self,
+        api_key: ApiKey | None = None,
+        league: str = "teamleague",
+        **changes: str | int,
+    ) -> tuple[int, Any]:
+        path = ALTERNATE_ASSIGNMENT.format(league)
+        return self.status_and_json_of("POST", path, {**ASSIGNMENT, **changes}, api_key)
+
+    def _white_on_board_1(self) -> str:
+        board = uncached(TeamPlayerPairing.objects.filter(board_number=1)).get()
+        assert board.white is not None
+        return board.white.lichess_username
+
+
+class AlternateAssignmentTestCase(AlternateAssignmentFixture):
+    def test_when_an_alternate_is_assigned_they_take_the_board_in_the_pairing(
+        self,
+    ) -> None:
+        self.assertEqual(self._assign(player="aLTERNATE1"), (204, None))
+        self.assertEqual(assignments(), [(1, "Team 1", 1, "Alternate1")])
+        self.assertEqual(self._white_on_board_1(), "Alternate1")
+
+    def test_when_a_round_is_given_it_is_used(self) -> None:
+        self.assertEqual(self._assign(season="teamseason", round=2), (204, None))
+        self.assertEqual(assignments(), [(2, "Team 1", 1, "Alternate1")])
+        self.assertEqual(self._white_on_board_1(), "Player1")
+
+    def test_when_a_member_of_a_lower_board_is_assigned_they_play_up(self) -> None:
+        self.assertEqual(self._assign(player="Player2"), (204, None))
+        self.assertEqual(self._white_on_board_1(), "Player2")
+
+    def test_when_the_member_of_the_board_is_assigned_they_get_it_back(self) -> None:
+        self._assign()
+        self.assertEqual(self._assign(player="Player1"), (204, None))
+        self.assertEqual(assignments(), [(1, "Team 1", 1, "Player1")])
+        self.assertEqual(self._white_on_board_1(), "Player1")
+
+
+class AlternateAssignmentErrorTestCase(
+    ShushedApiV2TestCase, AlternateAssignmentFixture
+):
+    def _assert_nothing_is_assigned(self) -> None:
+        self.assertEqual(assignments(), [])
+        self.assertEqual(self._white_on_board_1(), "Player1")
+
+    def test_when_no_round_team_or_player_matches_nothing_is_found(self) -> None:
+        mismatches: list[dict[str, Any]] = [
+            {"league": "unknown"},
+            {"season": "unknown"},
+            {"round": 99},
+            {"team": 99},
+            {"player": "Unknown"},
+        ]
+        for changes in mismatches:
+            with self.subTest(changes=changes):
+                answer = self._assign(**changes)
+                self.assertEqual(answer, (404, {"detail": "Not found."}))
+        self._assert_nothing_is_assigned()
+
+    def test_when_a_team_member_is_assigned_to_board_zero_the_request_is_bad(
+        self,
+    ) -> None:
+        status, errors = self._assign(player="Player2", board=0)
+        self.assertEqual(status, 400)
+        self.assertIn("board", errors)
+        self._assert_nothing_is_assigned()
+
+    def test_when_the_board_is_negative_the_request_is_bad(self) -> None:
+        status, errors = self._assign(player="Player2", board=-1)
+        self.assertEqual((status, list(errors)), (400, ["board"]))
+        self._assert_nothing_is_assigned()
+
+    def test_when_the_player_cannot_take_the_board_it_is_refused(self) -> None:
+        refused: list[dict[str, Any]] = [
+            {"board": 2},
+            {"board": 2, "player": "Player1"},
+            {"player": "Player3"},
+        ]
+        detail = "The player is not an alternate for the board."
+        for changes in refused:
+            with self.subTest(changes=changes):
+                self.assertEqual(self._assign(**changes), (409, {"detail": detail}))
+        self._assert_nothing_is_assigned()
+
+    def test_when_the_round_is_over_the_assignment_is_refused(self) -> None:
+        Round.objects.filter(pk=get_round("team", 1).pk).update(is_completed=True)
+        self.assertEqual(self._assign(round=1), (409, {"detail": "The round is over."}))
+        self._assert_nothing_is_assigned()
+
+    def test_when_a_needed_field_is_missing_the_request_is_bad(self) -> None:
+        for field in ASSIGNMENT:
+            body = {key: value for key, value in ASSIGNMENT.items() if key != field}
+            with self.subTest(missing=field):
+                answer = self.status_and_json_of("POST", TEAM_ASSIGNMENT, body)
+                self.assertEqual(answer, (400, {field: ["This field is required."]}))
+
+    def test_when_no_token_is_given_the_request_is_unauthorized(self) -> None:
+        response = self.client.post(
+            TEAM_ASSIGNMENT, ASSIGNMENT, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_when_the_keys_groups_lack_the_permission_the_request_is_forbidden(
+        self,
+    ) -> None:
+        setter = ApiKey.objects.create(name="setter")
+        grant(setter, "set_player_availability")
+        self.assertEqual(self._assign(setter)[0], 403)
+        self._assert_nothing_is_assigned()

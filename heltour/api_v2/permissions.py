@@ -27,3 +27,7 @@ class CanRecordPlayerContact(ApiKeyPermission):
 
 class CanSetPlayerAvailability(ApiKeyPermission):
     permission = "tournament.set_player_availability"
+
+
+class CanAssignAlternates(ApiKeyPermission):
+    permission = "tournament.assign_alternate"

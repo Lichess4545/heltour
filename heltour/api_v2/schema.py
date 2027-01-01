@@ -125,6 +125,10 @@ AVAILABILITY_LOCKED = error(
     "The round is over, or the player has a red card or a scheduled game.",
     "The player has a scheduled game in the round.",
 )
+ASSIGNMENT_REFUSED = error(
+    "The round is over, or the player cannot take the board.",
+    "The player is not an alternate for the board.",
+)
 
 LEAGUE = OpenApiParameter(
     "league",

@@ -2386,6 +2386,9 @@ class AlternateAssignment(_BaseModel):
 
     class Meta:
         unique_together = ('round', 'team', 'board_number')
+        permissions = (
+            ('assign_alternate', 'Can assign an alternate to a board'),
+        )
 
     def __init__(self, *args, **kwargs):
         super(AlternateAssignment, self).__init__(*args, **kwargs)

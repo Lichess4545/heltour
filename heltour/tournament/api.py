@@ -468,21 +468,37 @@ def assign_alternate(request):
     if team_num is None or board_num is None or not player_name:
         return HttpResponse("Bad request", status=400)
 
+    error = assign_alternate_to_board(
+        league_tag, season_tag, round_num, team_num, board_num, player_name
+    )
+    if error is not None:
+        return JsonResponse({"updated": 0, "error": error})
+    return JsonResponse({"updated": 1})
+
+
+def assign_alternate_to_board(
+    league_tag: str | None,
+    season_tag: str | None,
+    round_num: int | None,
+    team_num: int,
+    board_num: int,
+    player_name: str,
+) -> str | None:
     try:
         round_ = _get_next_round(league_tag, season_tag, round_num)
         season = round_.season
         team = season.team_set.filter(number=team_num)[0]
-        player = Player.objects.filter(lichess_username__iexact=player_name).first()
     except IndexError:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
+    player = Player.objects.filter(lichess_username__iexact=player_name).first()
     if player is None:
-        return JsonResponse({"updated": 0, "error": "player_not_found"})
+        return "player_not_found"
 
     if round_.is_completed:
-        return JsonResponse({"updated": 0, "error": "round_over"})
+        return "round_over"
 
-    alternate = Alternate.objects.filter(
+    alternate =Alternate.objects.filter(
         season_player__season=season,
         season_player__player=player,
         board_number=board_num,
@@ -491,7 +507,7 @@ def assign_alternate(request):
         player=player, board_number__gte=board_num
     ).first()
     if alternate is None and member_playing_up is None:
-        return JsonResponse({"updated": 0, "error": "not_an_alternate"})
+        return "not_an_alternate"
 
     AlternateAssignment.objects.update_or_create(
         round=round_,
@@ -499,8 +515,7 @@ def assign_alternate(request):
         board_number=board_num,
         defaults={"player": player, "replaced_player": None},
     )
-
-    return JsonResponse({"updated": 1})
+    return None
 
 
 @csrf_exempt

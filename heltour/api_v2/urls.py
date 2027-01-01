@@ -60,6 +60,11 @@ endpoints = [
         views.PlayerAvailabilityView.as_view(),
         name="player_availability",
     ),
+    path(
+        "leagues/<slug:league>:assignAlternate/",
+        views.AlternateAssignmentView.as_view(),
+        name="alternate_assignment",
+    ),
 ]
 
 urlpatterns = [

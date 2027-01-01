@@ -156,7 +156,7 @@ class UpdatedPairingsSerializer(serializers.Serializer[dict[str, int]]):
     updated = serializers.IntegerField(help_text="The number of updated pairings.")
 
 
-class PlayerAvailabilitySerializer(serializers.Serializer[None]):
+class UnfinishedRoundSerializer(serializers.Serializer[None]):
     season = serializers.CharField(
         required=False,
         help_text=(
@@ -171,8 +171,19 @@ class PlayerAvailabilitySerializer(serializers.Serializer[None]):
             "the first unfinished round."
         ),
     )
+
+
+class PlayerAvailabilitySerializer(UnfinishedRoundSerializer):
     player = serializers.CharField(help_text="The lichess username of the player.")
     available = ExplicitBooleanField()
+
+
+class AlternateAssignmentSerializer(UnfinishedRoundSerializer):
+    team = serializers.IntegerField(help_text="The `number` of the team.")
+    board = serializers.IntegerField(min_value=1, help_text="The number of the board.")
+    player = serializers.CharField(
+        help_text="The lichess username of the player who takes the board."
+    )
 
 
 class LeagueSerializer(WithoutNullsSerializer[League]):

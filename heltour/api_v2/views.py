@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from heltour.api_v2 import examples, selectors, services
 from heltour.api_v2.permissions import (
+    CanAssignAlternates,
     CanFindPlayersByEmail,
     CanLinkChatAccounts,
     CanRecordPlayerContact,
@@ -17,6 +18,7 @@ from heltour.api_v2.permissions import (
 )
 from heltour.api_v2.schema import (
     AMBIGUOUS,
+    ASSIGNMENT_REFUSED,
     AVAILABILITY_LOCKED,
     FORBIDDEN,
     INVALID,
@@ -35,6 +37,7 @@ from heltour.api_v2.serializers import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     ActiveQuerySerializer,
+    AlternateAssignmentSerializer,
     ChatAccountSerializer,
     ChatUserIdSerializer,
     EmailSerializer,
@@ -53,7 +56,11 @@ from heltour.api_v2.serializers import (
     UpdatedPairingsSerializer,
     UserSerializer,
 )
-from heltour.tournament.api import record_player_contact, set_player_availability
+from heltour.tournament.api import (
+    assign_alternate_to_board,
+    record_player_contact,
+    set_player_availability,
+)
 from heltour.tournament.models import Player, PlayerPairing
 
 Found = TypeVar("Found")
@@ -67,14 +74,15 @@ class Ambiguous(APIException):
     default_code = "ambiguous"
 
 
-class AvailabilityLocked(APIException):
+class Conflict(APIException):
     status_code = status.HTTP_409_CONFLICT
 
 
-AVAILABILITY_LOCKS = {
+CONFLICTS = {
     "round_over": "The round is over.",
     "player_red_card": "The player has a red card.",
     "scheduled_game": "The player has a scheduled game in the round.",
+    "not_an_alternate": "The player is not an alternate for the board.",
 }
 
 
@@ -456,11 +464,55 @@ class PlayerAvailabilityView(APIView):
             wanted["player"],
             wanted["available"],
         )
-        if problem in AVAILABILITY_LOCKS:
-            raise AvailabilityLocked(AVAILABILITY_LOCKS[problem])
-        if problem is not None:
-            raise NotFound
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return no_content_unless(problem)
+
+
+class AlternateAssignmentView(APIView):
+    permission_classes = (IsAuthenticated, CanAssignAlternates)
+
+    @extend_schema(
+        operation_id="assignAlternate",
+        tags=["Management"],
+        examples=examples.ALTERNATE_ASSIGNMENT,
+        summary="Assign an alternate to a board of a team",
+        description=(
+            "The API key needs the `tournament.assign_alternate` permission. "
+            "The player must be an alternate for the board, or a member of the team "
+            "on that board or a lower one. The player replaces whoever has the board "
+            "in the round, also in a pairing that exists already."
+        ),
+        parameters=[LEAGUE],
+        request=AlternateAssignmentSerializer,
+        responses={
+            204: OpenApiResponse(description="The player has the board."),
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: error("No round, team or player matches.", "Not found."),
+            409: ASSIGNMENT_REFUSED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = AlternateAssignmentSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        problem = assign_alternate_to_board(
+            league,
+            wanted.get("season"),
+            wanted.get("round"),
+            wanted["team"],
+            wanted["board"],
+            wanted["player"],
+        )
+        return no_content_unless(problem)
+
+
+def no_content_unless(problem: str | None) -> Response:
+    if problem in CONFLICTS:
+        raise Conflict(CONFLICTS[problem])
+    if problem is not None:
+        raise NotFound
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def chat_user_id_in(data: Any) -> str:

@@ -229,3 +229,22 @@ PLAYER_AVAILABILITY = [
     ),
     invalid("available", "This field is required."),
 ]
+ALTERNATE_ASSIGNMENT = [
+    OpenApiExample(
+        "Next round",
+        value={"team": 7, "board": 2, "player": "Carol"},
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Given round",
+        value={
+            "season": "42",
+            "round": 3,
+            "team": 7,
+            "board": 2,
+            "player": "Carol",
+        },
+        request_only=True,
+    ),
+    invalid("team", "This field is required."),
+]

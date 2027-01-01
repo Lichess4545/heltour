@@ -16,4 +16,8 @@ class Migration(migrations.Migration):
             name='playeravailability',
             options={'permissions': (('set_player_availability', 'Can set whether a player is available for a round'),), 'verbose_name_plural': 'player availabilities'},
         ),
+        migrations.AlterModelOptions(
+            name='alternateassignment',
+            options={'permissions': (('assign_alternate', 'Can assign an alternate to a board'),)},
+        ),
     ]
