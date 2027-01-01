@@ -658,15 +658,19 @@ def player_contact(request):
     if not sender or not recip:
         return HttpResponse("Bad request", status=400)
 
+    return JsonResponse({"updated": record_player_contact(sender, recip)})
+
+
+def record_player_contact(sender: str, recipient: str) -> int:
     rounds = _get_active_rounds(None, None)
     updated = 0
     time = timezone.now()
     for r in rounds:
         pairings = r.pairings.filter(
             white__lichess_username__iexact=sender,
-            black__lichess_username__iexact=recip,
+            black__lichess_username__iexact=recipient,
         ) | r.pairings.filter(
-            white__lichess_username__iexact=recip,
+            white__lichess_username__iexact=recipient,
             black__lichess_username__iexact=sender,
         )
         for p in pairings:
@@ -678,8 +682,7 @@ def player_contact(request):
             presence.last_msg_time = time
             presence.save()
             updated += 1
-
-    return JsonResponse({"updated": updated})
+    return updated
 
 
 @csrf_exempt

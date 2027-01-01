@@ -9,7 +9,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from heltour.api_v2 import examples, selectors, services
-from heltour.api_v2.permissions import CanFindPlayersByEmail, CanLinkChatAccounts
+from heltour.api_v2.permissions import (
+    CanFindPlayersByEmail,
+    CanLinkChatAccounts,
+    CanRecordPlayerContact,
+)
 from heltour.api_v2.schema import (
     AMBIGUOUS,
     FORBIDDEN,
@@ -35,13 +39,16 @@ from heltour.api_v2.serializers import (
     LeagueWithRoundsSerializer,
     PageQuerySerializer,
     PlayedGameSerializer,
+    PlayerContactSerializer,
     PlayersSerializer,
     RoundsSerializer,
     RoundWithPairingsSerializer,
     SeasonSerializer,
     SeasonsSerializer,
+    UpdatedPairingsSerializer,
     UserSerializer,
 )
+from heltour.tournament.api import record_player_contact
 from heltour.tournament.models import Player, PlayerPairing
 
 Found = TypeVar("Found")
@@ -367,6 +374,35 @@ class PlayersByChatUserView(APIView):
     def get(self, request: Request, chat_user_id: str) -> Response:
         valid = chat_user_id_in({"chatUserId": chat_user_id})
         return Response(PlayersSerializer(selectors.players_linked_to(valid)).data)
+
+
+class PlayerContactView(APIView):
+    permission_classes = (IsAuthenticated, CanRecordPlayerContact)
+
+    @extend_schema(
+        operation_id="recordContact",
+        tags=["Management"],
+        examples=examples.PLAYER_CONTACT,
+        summary="Record that a player messaged their opponent",
+        description=(
+            "The API key needs the `tournament.record_player_contact` permission. "
+            "The request updates each pairing between the two players in the active "
+            "rounds. When there is none, `updated` is 0."
+        ),
+        request=PlayerContactSerializer,
+        responses={
+            200: UpdatedPairingsSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+        },
+    )
+    def post(self, request: Request) -> Response:
+        body = PlayerContactSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        contact = body.validated_data
+        updated = record_player_contact(contact["sender"], contact["recipient"])
+        return Response(UpdatedPairingsSerializer({"updated": updated}).data)
 
 
 def chat_user_id_in(data: Any) -> str:

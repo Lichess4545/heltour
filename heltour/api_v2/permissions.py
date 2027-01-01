@@ -19,3 +19,7 @@ class CanFindPlayersByEmail(ApiKeyPermission):
 
 class CanLinkChatAccounts(ApiKeyPermission):
     permission = "tournament.link_chat_account"
+
+
+class CanRecordPlayerContact(ApiKeyPermission):
+    permission = "tournament.record_player_contact"

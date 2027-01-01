@@ -136,6 +136,19 @@ class ChatUserIdSerializer(serializers.Serializer[None]):
         return chat_user_id
 
 
+class PlayerContactSerializer(serializers.Serializer[None]):
+    sender = serializers.CharField(
+        help_text="The lichess username of the player who sent the message."
+    )
+    recipient = serializers.CharField(
+        help_text="The lichess username of the player who received the message."
+    )
+
+
+class UpdatedPairingsSerializer(serializers.Serializer[dict[str, int]]):
+    updated = serializers.IntegerField(help_text="The number of updated pairings.")
+
+
 class LeagueSerializer(WithoutNullsSerializer[League]):
     omitted_when_null = ("timeControl",)
 

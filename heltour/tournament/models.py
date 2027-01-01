@@ -2920,6 +2920,11 @@ class PlayerPresence(_BaseModel):
     last_msg_time = models.DateTimeField(null=True, blank=True)
     online_for_game = models.BooleanField(default=False)
 
+    class Meta:
+        permissions = (
+            ('record_player_contact', 'Can record that a player contacted their opponent'),
+        )
+
     def __str__(self):
         return '%s' % (self.player)
 

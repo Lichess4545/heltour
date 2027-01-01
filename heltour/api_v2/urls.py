@@ -50,6 +50,11 @@ endpoints = [
         views.PlayerByEmailView.as_view(),
         name="player_by_email",
     ),
+    path(
+        "players:recordContact/",
+        views.PlayerContactView.as_view(),
+        name="player_contact",
+    ),
 ]
 
 urlpatterns = [

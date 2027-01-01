@@ -208,3 +208,11 @@ LINK_CHAT_ACCOUNT = [
 ]
 UNLINK_CHAT_ACCOUNT = [INVALID_CHAT_USER, LINKED_ELSEWHERE]
 PLAYERS_BY_CHAT_USER = [response("Players", {"players": [ALICE]}), INVALID_CHAT_USER]
+PLAYER_CONTACT = [
+    OpenApiExample(
+        "Contact", value={"sender": "Alice", "recipient": "Bob"}, request_only=True
+    ),
+    response("Opponents", {"updated": 1}),
+    response("Not opponents", {"updated": 0}),
+    invalid("recipient", "This field is required."),
+]
