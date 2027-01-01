@@ -228,7 +228,10 @@ class PlayerByEmailView(APIView):
         operation_id="findPlayerByEmail",
         tags=["Players"],
         examples=examples.PLAYER_BY_EMAIL,
-        summary="Find the player with an email address",
+        summary=(
+            "Find the player with an email address. This is used only to link "
+            "your chat account with your lichess account when you first sign in."
+        ),
         description=(
             "The API key needs the `tournament.find_player_by_email` permission."
         ),
