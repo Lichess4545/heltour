@@ -6,6 +6,8 @@ from typing import Any, Literal, TypeVar
 
 from django.conf import settings
 from django.db.models import QuerySet
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnDict
 
@@ -42,23 +44,35 @@ MAX_PAGE_SIZE = 1000
 
 
 class WithoutNullsSerializer(serializers.Serializer[Instance]):
+    omitted_when_null: tuple[str, ...] = ()
+    never_present: tuple[str, ...] = ()
+
     def to_representation(self, instance: Instance) -> dict[str, Any]:
         represented = super().to_representation(instance)
         return {key: value for key, value in represented.items() if value is not None}
 
 
+@extend_schema_field(OpenApiTypes.INT64)
 class EpochMillisecondsField(serializers.Field[datetime, datetime, int, Any]):
     def to_representation(self, value: datetime) -> int:
         return round(value.timestamp() * 1000)
 
 
 class ActiveQuerySerializer(serializers.Serializer[None]):
-    active = serializers.BooleanField(allow_null=True, default=None)
+    active = serializers.BooleanField(
+        allow_null=True,
+        default=None,
+        help_text="`true` lists only active ones, and `false` only inactive ones.",
+    )
 
 
 class PageQuerySerializer(serializers.Serializer[None]):
     pageSize = serializers.IntegerField(default=0, min_value=0)
-    pageToken = serializers.CharField(default="", allow_blank=True)
+    pageToken = serializers.CharField(
+        default="",
+        allow_blank=True,
+        help_text="The `nextPageToken` of the previous page.",
+    )
 
     def validate_pageSize(self, size: int) -> int:
         return min(size or DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
@@ -103,6 +117,8 @@ class ChatUserIdSerializer(serializers.Serializer[None]):
 
 
 class LeagueSerializer(WithoutNullsSerializer[League]):
+    omitted_when_null = ("timeControl",)
+
     tag = serializers.CharField()
     name = serializers.CharField()
     competitorType = serializers.SerializerMethodField(method_name="competitor_type")
@@ -114,6 +130,15 @@ class LeagueSerializer(WithoutNullsSerializer[League]):
     def competitor_type(self, league: League) -> Literal["team", "lone"]:
         return "team" if league.is_team_league() else "lone"
 
+    @extend_schema_field(
+        inline_serializer(
+            "TimeControl",
+            {
+                "initial": serializers.IntegerField(),
+                "increment": serializers.IntegerField(),
+            },
+        )
+    )
     def time_control(self, league: League) -> dict[str, int] | None:
         return export_time_control(league)
 
@@ -123,6 +148,8 @@ class LeaguesSerializer(serializers.Serializer[QuerySet[League]]):
 
 
 class SeasonSerializer(WithoutNullsSerializer[Season]):
+    omitted_when_null = ("boards", "startsAt")
+
     name = serializers.SerializerMethodField()
     tag = serializers.CharField()
     title = serializers.CharField(source="name")
@@ -145,6 +172,8 @@ def season_name(season: Season) -> str:
 
 
 class RoundSerializer(WithoutNullsSerializer[Round]):
+    omitted_when_null = ("startsAt", "endsAt")
+
     id = serializers.IntegerField()
     season = serializers.CharField(source="season.tag")
     number = serializers.IntegerField()
@@ -194,6 +223,8 @@ class PlayersSerializer(serializers.Serializer[QuerySet[Player]]):
 
 
 class ChatAccountSerializer(UserSerializer):
+    omitted_when_null = ("chatUserId",)
+
     chatUserId = serializers.SerializerMethodField(method_name="chat_user_id")
 
     def chat_user_id(self, player: Player) -> str | None:
@@ -201,6 +232,8 @@ class ChatAccountSerializer(UserSerializer):
 
 
 class SideSerializer(WithoutNullsSerializer[Side]):
+    omitted_when_null = ("user", "rating", "team", "points")
+
     user = UserSerializer(source="player")
     rating = serializers.IntegerField()
     team = serializers.IntegerField()
@@ -223,9 +256,12 @@ class TeamPointsSerializer(WithoutNullsSerializer[TeamPoints]):
 
 
 class TeamMatchSerializer(WithoutNullsSerializer[TeamPairing]):
+    omitted_when_null = ("boards",)
+
     teams = serializers.SerializerMethodField()
     boards = serializers.IntegerField(source="round.season.boards")
 
+    @extend_schema_field(TeamPointsSerializer(many=True))
     def get_teams(self, match: TeamPairing) -> list[ReturnDict[str, Any]]:
         return [
             TeamPointsSerializer(TeamPoints(match.white_team, match.white_points)).data,
@@ -233,22 +269,34 @@ class TeamMatchSerializer(WithoutNullsSerializer[TeamPairing]):
         ]
 
 
+PAIRING_PLAYERS = inline_serializer(
+    "PairingPlayers", {"white": SideSerializer(), "black": SideSerializer()}
+)
+
+
 class PairingSerializer(WithoutNullsSerializer[Pairing]):
+    omitted_when_null = ("game", "forfeit", "scheduledAt")
+
     id = serializers.IntegerField()
     players = serializers.SerializerMethodField()
     game = serializers.SerializerMethodField()
     forfeit = serializers.SerializerMethodField()
     scheduledAt = EpochMillisecondsField(source="scheduled_time")
 
+    @extend_schema_field(GameSerializer)
     def get_game(self, pairing: PlayerPairing) -> ReturnDict[str, Any] | None:
         game_id: str | None = pairing.game_id()
         return None if game_id is None else GameSerializer(game_id).data
 
+    @extend_schema_field(OpenApiTypes.BOOL)
     def get_forfeit(self, pairing: PlayerPairing) -> Literal[True] | None:
         return True if result_is_forfeit(pairing.result) else None
 
 
 class LonePairingSerializer(PairingSerializer[LonePlayerPairing]):
+    never_present = ("board", "teamMatch")
+
+    @extend_schema_field(PAIRING_PLAYERS)
     def get_players(
         self, pairing: LonePlayerPairing
     ) -> dict[str, ReturnDict[str, Any]]:
@@ -259,6 +307,7 @@ class TeamBoardSerializer(PairingSerializer[TeamPlayerPairing]):
     board = serializers.IntegerField(source="board_number")
     teamMatch = TeamMatchSerializer(source="team_pairing")
 
+    @extend_schema_field(PAIRING_PLAYERS)
     def get_players(self, board: TeamPlayerPairing) -> dict[str, ReturnDict[str, Any]]:
         league = board.team_pairing.round.season.league
         return players_of(
@@ -304,6 +353,8 @@ class TeamSerializer(WithoutNullsSerializer[Team]):
 
 
 class GameSideSerializer(WithoutNullsSerializer[GameSide]):
+    omitted_when_null = ("user", "rating", "team", "points")
+
     user = UserSerializer(source="player")
     rating = serializers.IntegerField()
     team = TeamSerializer()
@@ -316,12 +367,16 @@ class GamePlayersSerializer(serializers.Serializer[PlayedGame]):
 
 
 class PlayedGameSerializer(WithoutNullsSerializer[PlayedGame]):
+    omitted_when_null = ("board", "scheduledAt", "forfeit")
+
     name = serializers.SerializerMethodField()
     id = serializers.CharField()
     url = serializers.SerializerMethodField()
     league = serializers.CharField(source="round.season.league.tag")
     season = serializers.CharField(source="round.season.tag")
-    round = serializers.IntegerField(source="round.number")
+    round = serializers.IntegerField(
+        source="round.number", help_text="The `number` of the round, not its `id`."
+    )
     board = serializers.IntegerField()
     scheduledAt = EpochMillisecondsField(source="scheduled_at")
     forfeit = serializers.BooleanField()
@@ -336,9 +391,12 @@ class PlayedGameSerializer(WithoutNullsSerializer[PlayedGame]):
 
 
 class GamesPageSerializer(WithoutNullsSerializer[GamesPage]):
+    omitted_when_null = ("nextPageToken",)
+
     games = serializers.SerializerMethodField()
     nextPageToken = serializers.SerializerMethodField(method_name="next_page_token")
 
+    @extend_schema_field(PlayedGameSerializer(many=True))
     def get_games(self, page: GamesPage) -> list[dict[str, Any]]:
         game = PlayedGameSerializer()
         return [game.to_representation(played) for played in page.games]

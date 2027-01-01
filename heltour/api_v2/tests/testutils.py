@@ -1,11 +1,58 @@
 import json
+import re
+from functools import cache
 from typing import Any
 
+import jsonschema  # type: ignore[import-untyped]
 from django.contrib.auth.models import Group, Permission
-from django.test import TestCase
+from django.test import Client, TestCase
+from drf_spectacular.generators import SchemaGenerator
 
 from heltour.tournament.models import ApiKey
 from heltour.tournament.tests.testutils import Shush
+
+PATH_PARAMETER = re.compile(r"<(?:\w+:)?(\w+)>")
+
+
+@cache
+def openapi() -> Any:
+    return SchemaGenerator().get_schema(public=True)
+
+
+@cache
+def components_without_extra_fields() -> dict[str, Any]:
+    schemas = openapi()["components"]["schemas"]
+    return {
+        "schemas": {
+            name: {**schema, "additionalProperties": False}
+            if "properties" in schema
+            else schema
+            for name, schema in schemas.items()
+        }
+    }
+
+
+def validate(body: Any, schema: dict[str, Any]) -> None:
+    for components in (openapi()["components"], components_without_extra_fields()):
+        jsonschema.Draft202012Validator({**schema, "components": components}).validate(
+            body
+        )
+
+
+class DocumentedClient(Client):
+    """Fails when a response doesn't match the API documentation."""
+
+    def request(self, **request: Any) -> Any:
+        response = super().request(**request)
+        path = "/" + PATH_PARAMETER.sub(r"{\1}", response.resolver_match.route)
+        operation = openapi()["paths"][path][request["REQUEST_METHOD"].lower()]
+        documented = operation["responses"][str(response.status_code)]
+        if "content" not in documented:
+            assert not response.content
+            return response
+        schema = documented["content"]["application/json"]["schema"]
+        validate(response.json(), schema)
+        return response
 
 
 def grant(api_key: ApiKey, codename: str) -> None:
@@ -15,6 +62,7 @@ def grant(api_key: ApiKey, codename: str) -> None:
 
 
 class ApiV2TestCase(TestCase):
+    client_class: type[Client] = DocumentedClient
     api_key: ApiKey
     permission: str | None = None
 
