@@ -177,7 +177,7 @@ def update_pairing(request):
     if strict:
         if game_link is not None and initial_game_link and initial_game_link != game_link:
             return JsonResponse({"updated": 0, "error": "game_link_conflict"})
-        if result is not None and initial_result:
+        if result is not None and initial_result and initial_result != result:
             return JsonResponse({"updated": 0, "error": "result_already_set"})
 
     if game_link is not None:
