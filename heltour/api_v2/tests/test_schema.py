@@ -1,16 +1,13 @@
 import json
-import re
 from io import StringIO
 from typing import Any
 
 import jsonschema  # type: ignore[import-untyped]
 from django.core.management import call_command
 from django.test import SimpleTestCase
-from drf_spectacular.generators import SchemaGenerator
 
+from heltour.api_v2.tests.testutils import PATH_PARAMETER, openapi
 from heltour.api_v2.urls import endpoints
-
-PATH_PARAMETER = re.compile(r"<(?:\w+:)?(\w+)>")
 
 LONE_PAIRING = {"id": 1, "players": {"white": {}, "black": {}}}
 TEAM_BOARD = {**LONE_PAIRING, "board": 1, "teamMatch": {"teams": []}}
@@ -37,14 +34,13 @@ class SchemaTestCase(SimpleTestCase):
         self.assertEqual(self.client.get("/api/v2/docs/").status_code, 200)
 
     def test_every_endpoint_documents_the_answer_to_an_unknown_api_key(self) -> None:
-        paths = SchemaGenerator().get_schema(public=True)["paths"]
-        for path, operations in paths.items():
+        for path, operations in openapi()["paths"].items():
             for method, operation in operations.items():
                 with self.subTest(f"{method} {path}"):
                     self.assertIn("401", operation["responses"])
 
     def test_unlinking_a_chat_account_takes_the_same_body_as_linking_it(self) -> None:
-        paths = SchemaGenerator().get_schema(public=True)["paths"]
+        paths = openapi()["paths"]
         chat_account = paths["/api/v2/players/{lichess_username}/chat-account/"]
         self.assertEqual(
             chat_account["delete"].get("requestBody"),
@@ -54,7 +50,7 @@ class SchemaTestCase(SimpleTestCase):
 
 class PairingSchemaTestCase(SimpleTestCase):
     def _is_valid(self, pairing: dict[str, Any]) -> bool:
-        components = SchemaGenerator().get_schema(public=True)["components"]
+        components = openapi()["components"]
         schema = {**components["schemas"]["Pairing"], "components": components}
         valid: bool = jsonschema.Draft202012Validator(schema).is_valid(pairing)
         return valid
