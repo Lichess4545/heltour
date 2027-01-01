@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.13.0 — 2027-01-01
+
+### Features
+
+- **docs**: using scalar to serve up tasty api documentation ([af6cfb6](https://github.com/Lichess4545/heltour/commit/af6cfb63a530f6502d8b3cc6524850063194a112))
+
 ## v2.12.0 — 2026-12-31
 
 ### Features
