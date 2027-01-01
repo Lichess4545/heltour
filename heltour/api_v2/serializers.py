@@ -59,12 +59,20 @@ class EpochMillisecondsField(serializers.Field[datetime, datetime, int, Any]):
 
 
 class ActiveQuerySerializer(serializers.Serializer[None]):
-    active = serializers.BooleanField(allow_null=True, default=None)
+    active = serializers.BooleanField(
+        allow_null=True,
+        default=None,
+        help_text="`true` lists only active ones, and `false` only inactive ones.",
+    )
 
 
 class PageQuerySerializer(serializers.Serializer[None]):
     pageSize = serializers.IntegerField(default=0, min_value=0)
-    pageToken = serializers.CharField(default="", allow_blank=True)
+    pageToken = serializers.CharField(
+        default="",
+        allow_blank=True,
+        help_text="The `nextPageToken` of the previous page.",
+    )
 
     def validate_pageSize(self, size: int) -> int:
         return min(size or DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
@@ -366,7 +374,9 @@ class PlayedGameSerializer(WithoutNullsSerializer[PlayedGame]):
     url = serializers.SerializerMethodField()
     league = serializers.CharField(source="round.season.league.tag")
     season = serializers.CharField(source="round.season.tag")
-    round = serializers.IntegerField(source="round.number")
+    round = serializers.IntegerField(
+        source="round.number", help_text="The `number` of the round, not its `id`."
+    )
     board = serializers.IntegerField()
     scheduledAt = EpochMillisecondsField(source="scheduled_at")
     forfeit = serializers.BooleanField()

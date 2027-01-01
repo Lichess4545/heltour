@@ -16,6 +16,7 @@ from heltour.api_v2.schema import (
     INVALID,
     LEAGUE_OR_ANY,
     NOT_FOUND,
+    ROUND_ID,
     SEASON_OR_ANY,
     UNAUTHENTICATED,
     UNKNOWN_KEY,
@@ -57,6 +58,7 @@ class Ambiguous(APIException):
 class LeaguesView(APIView):
     @extend_schema(
         operation_id="listLeagues",
+        tags=["Leagues"],
         examples=examples.LEAGUES,
         summary="List the leagues",
         description="Without `active`, the list holds every league.",
@@ -71,6 +73,7 @@ class LeaguesView(APIView):
 class LeagueView(APIView):
     @extend_schema(
         operation_id="getLeague",
+        tags=["Leagues"],
         examples=examples.LEAGUE,
         summary="Get a league with its rounds",
         description="The rounds are the rounds with published pairings.",
@@ -88,6 +91,7 @@ class LeagueView(APIView):
 class RoundsView(APIView):
     @extend_schema(
         operation_id="listRounds",
+        tags=["Rounds"],
         examples=examples.ROUNDS,
         summary="List the rounds of a league",
         description=(
@@ -111,8 +115,10 @@ class RoundsView(APIView):
 class RoundView(APIView):
     @extend_schema(
         operation_id="getRound",
+        tags=["Rounds"],
         examples=examples.ROUND,
         summary="Get a round with its pairings",
+        parameters=[ROUND_ID],
         responses={
             200: RoundWithPairingsSchema,
             401: UNAUTHENTICATED,
@@ -131,6 +137,7 @@ class PublicView(APIView):
 class SeasonsView(PublicView):
     @extend_schema(
         operation_id="listSeasons",
+        tags=["Seasons"],
         examples=examples.SEASONS,
         summary="List the active seasons",
         description="The list holds the newest season first.",
@@ -148,6 +155,7 @@ class SeasonsView(PublicView):
 class SeasonView(PublicView):
     @extend_schema(
         operation_id="getSeason",
+        tags=["Seasons"],
         examples=examples.SEASON,
         summary="Get an active season",
         responses={200: SeasonSerializer, 401: UNKNOWN_KEY, 404: NOT_FOUND},
@@ -160,6 +168,7 @@ class SeasonView(PublicView):
 class GamesView(PublicView):
     @extend_schema(
         operation_id="listGames",
+        tags=["Games"],
         examples=examples.GAMES,
         summary="List the games of active seasons",
         description=(
@@ -192,6 +201,7 @@ class GamesView(PublicView):
 class GameView(PublicView):
     @extend_schema(
         operation_id="getGame",
+        tags=["Games"],
         examples=examples.GAME,
         summary="Get a game of an active season",
         description="The `game` is the lichess id of the game.",
@@ -216,6 +226,7 @@ class PlayerByEmailView(APIView):
 
     @extend_schema(
         operation_id="findPlayerByEmail",
+        tags=["Players"],
         examples=examples.PLAYER_BY_EMAIL,
         summary="Find the player with an email address",
         description=(
@@ -247,6 +258,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="getChatAccount",
+        tags=["Players"],
         examples=examples.CHAT_ACCOUNT,
         summary="Get the chat account of a player",
         description=(
@@ -266,6 +278,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="linkChatAccount",
+        tags=["Players"],
         examples=examples.LINK_CHAT_ACCOUNT,
         summary="Link a chat account to a player",
         description=(
@@ -293,6 +306,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="unlinkChatAccount",
+        tags=["Players"],
         examples=examples.UNLINK_CHAT_ACCOUNT,
         summary="Unlink a chat account from a player",
         description=(
@@ -326,6 +340,7 @@ class PlayersByChatUserView(APIView):
 
     @extend_schema(
         operation_id="listPlayersByChatUser",
+        tags=["Players"],
         examples=examples.PLAYERS_BY_CHAT_USER,
         summary="List the players linked to a chat account",
         description=(

@@ -134,5 +134,11 @@ SEASON_OR_ANY = OpenApiParameter(
     str,
     OpenApiParameter.PATH,
     pattern=SLUG,
-    description="The tag of a season, or `-` for every season.",
+    description="The tag of a season, or `-` for every active season.",
+)
+ROUND_ID = OpenApiParameter(
+    "round_id",
+    int,
+    OpenApiParameter.PATH,
+    description="The `id` of a round, not its `number`.",
 )
