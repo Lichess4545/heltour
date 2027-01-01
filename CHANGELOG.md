@@ -4,6 +4,13 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.13.1 — 2027-01-01
+
+### Fixes
+
+- **api**: accept the stored result again in a strict pairing update ([#842](https://github.com/Lichess4545/heltour/pull/842)) ([8f96055](https://github.com/Lichess4545/heltour/commit/8f960554dff54682fe5e16cef2f75ac4360940ad))
+- **ratings**: store historical ratings by player ([#859](https://github.com/Lichess4545/heltour/pull/859)) ([649e264](https://github.com/Lichess4545/heltour/commit/649e2647f9c5356920ee1ad52bfb78ca045884ec))
+
 ## v2.13.0 — 2027-01-01
 
 ### Features
