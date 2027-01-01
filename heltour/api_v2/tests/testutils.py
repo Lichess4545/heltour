@@ -32,6 +32,13 @@ def components_without_extra_fields() -> dict[str, Any]:
     }
 
 
+def validate(body: Any, schema: dict[str, Any]) -> None:
+    for components in (openapi()["components"], components_without_extra_fields()):
+        jsonschema.Draft202012Validator({**schema, "components": components}).validate(
+            body
+        )
+
+
 class DocumentedClient(Client):
     """Fails when a response doesn't match the API documentation."""
 
@@ -44,10 +51,7 @@ class DocumentedClient(Client):
             assert not response.content
             return response
         schema = documented["content"]["application/json"]["schema"]
-        for components in (openapi()["components"], components_without_extra_fields()):
-            jsonschema.Draft202012Validator(
-                {**schema, "components": components}
-            ).validate(response.json())
+        validate(response.json(), schema)
         return response
 
 

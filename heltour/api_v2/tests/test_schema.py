@@ -6,7 +6,7 @@ import jsonschema  # type: ignore[import-untyped]
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from heltour.api_v2.tests.testutils import PATH_PARAMETER, openapi
+from heltour.api_v2.tests.testutils import PATH_PARAMETER, openapi, validate
 from heltour.api_v2.urls import endpoints
 
 LONE_PAIRING = {"id": 1, "players": {"white": {}, "black": {}}}
@@ -31,13 +31,26 @@ class SchemaTestCase(SimpleTestCase):
 
     def test_the_schema_and_the_docs_answer_without_an_api_key(self) -> None:
         self.assertEqual(self.client.get("/api/v2/schema/").status_code, 200)
-        self.assertEqual(self.client.get("/api/v2/docs/").status_code, 200)
+        self.assertContains(self.client.get("/api/v2/docs/"), '"/api/v2/schema/"')
 
     def test_every_endpoint_documents_the_answer_to_an_unknown_api_key(self) -> None:
         for path, operations in openapi()["paths"].items():
             for method, operation in operations.items():
                 with self.subTest(f"{method} {path}"):
                     self.assertIn("401", operation["responses"])
+
+    def test_every_documented_body_has_examples_that_match_its_schema(self) -> None:
+        for path, operations in openapi()["paths"].items():
+            for method, operation in operations.items():
+                bodies = {"request": operation.get("requestBody", {})}
+                bodies.update(operation["responses"])
+                for name, body in bodies.items():
+                    if "content" not in body:
+                        continue
+                    with self.subTest(f"{method} {path} {name}"):
+                        content = body["content"]["application/json"]
+                        for example in content["examples"].values():
+                            validate(example["value"], content["schema"])
 
     def test_unlinking_a_chat_account_takes_the_same_body_as_linking_it(self) -> None:
         paths = openapi()["paths"]

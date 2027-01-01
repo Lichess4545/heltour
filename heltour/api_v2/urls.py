@@ -1,5 +1,6 @@
 from django.urls import path
-from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from django.views.generic import TemplateView
+from drf_spectacular.views import SpectacularAPIView
 
 from heltour.api_v2 import views
 
@@ -56,7 +57,7 @@ urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "docs/",
-        SpectacularSwaggerView.as_view(url_name="api_v2:schema"),
+        TemplateView.as_view(template_name="api_v2/docs.html"),
         name="docs",
     ),
 ]

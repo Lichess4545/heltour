@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from heltour.api_v2 import selectors, services
+from heltour.api_v2 import examples, selectors, services
 from heltour.api_v2.permissions import CanFindPlayersByEmail, CanLinkChatAccounts
 from heltour.api_v2.schema import (
     AMBIGUOUS,
@@ -57,6 +57,7 @@ class Ambiguous(APIException):
 class LeaguesView(APIView):
     @extend_schema(
         operation_id="listLeagues",
+        examples=examples.LEAGUES,
         summary="List the leagues",
         description="Without `active`, the list holds every league.",
         parameters=[ActiveQuerySerializer],
@@ -70,6 +71,7 @@ class LeaguesView(APIView):
 class LeagueView(APIView):
     @extend_schema(
         operation_id="getLeague",
+        examples=examples.LEAGUE,
         summary="Get a league with its rounds",
         description="The rounds are the rounds with published pairings.",
         responses={
@@ -86,6 +88,7 @@ class LeagueView(APIView):
 class RoundsView(APIView):
     @extend_schema(
         operation_id="listRounds",
+        examples=examples.ROUNDS,
         summary="List the rounds of a league",
         description=(
             "The list holds the rounds with published pairings. "
@@ -108,6 +111,7 @@ class RoundsView(APIView):
 class RoundView(APIView):
     @extend_schema(
         operation_id="getRound",
+        examples=examples.ROUND,
         summary="Get a round with its pairings",
         responses={
             200: RoundWithPairingsSchema,
@@ -127,6 +131,7 @@ class PublicView(APIView):
 class SeasonsView(PublicView):
     @extend_schema(
         operation_id="listSeasons",
+        examples=examples.SEASONS,
         summary="List the active seasons",
         description="The list holds the newest season first.",
         parameters=[LEAGUE_OR_ANY],
@@ -143,6 +148,7 @@ class SeasonsView(PublicView):
 class SeasonView(PublicView):
     @extend_schema(
         operation_id="getSeason",
+        examples=examples.SEASON,
         summary="Get an active season",
         responses={200: SeasonSerializer, 401: UNKNOWN_KEY, 404: NOT_FOUND},
         auth=[],
@@ -154,6 +160,7 @@ class SeasonView(PublicView):
 class GamesView(PublicView):
     @extend_schema(
         operation_id="listGames",
+        examples=examples.GAMES,
         summary="List the games of active seasons",
         description=(
             "A page holds at most `pageSize` games. A `pageSize` of 0 asks for "
@@ -185,6 +192,7 @@ class GamesView(PublicView):
 class GameView(PublicView):
     @extend_schema(
         operation_id="getGame",
+        examples=examples.GAME,
         summary="Get a game of an active season",
         description="The `game` is the lichess id of the game.",
         responses={
@@ -208,6 +216,7 @@ class PlayerByEmailView(APIView):
 
     @extend_schema(
         operation_id="findPlayerByEmail",
+        examples=examples.PLAYER_BY_EMAIL,
         summary="Find the player with an email address",
         description=(
             "The API key needs the `tournament.find_player_by_email` permission."
@@ -238,6 +247,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="getChatAccount",
+        examples=examples.CHAT_ACCOUNT,
         summary="Get the chat account of a player",
         description=(
             "The API key needs the `tournament.link_chat_account` permission. "
@@ -256,6 +266,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="linkChatAccount",
+        examples=examples.LINK_CHAT_ACCOUNT,
         summary="Link a chat account to a player",
         description=(
             "The API key needs the `tournament.link_chat_account` permission. "
@@ -282,6 +293,7 @@ class ChatAccountView(APIView):
 
     @extend_schema(
         operation_id="unlinkChatAccount",
+        examples=examples.UNLINK_CHAT_ACCOUNT,
         summary="Unlink a chat account from a player",
         description=(
             "The API key needs the `tournament.link_chat_account` permission. "
@@ -314,6 +326,7 @@ class PlayersByChatUserView(APIView):
 
     @extend_schema(
         operation_id="listPlayersByChatUser",
+        examples=examples.PLAYERS_BY_CHAT_USER,
         summary="List the players linked to a chat account",
         description=(
             "The API key needs the `tournament.link_chat_account` permission."

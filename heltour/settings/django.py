@@ -53,9 +53,27 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Heltour API",
-    "DESCRIPTION": "The v2 REST API of heltour serves leagues, seasons, rounds, games and players.",
+    "TITLE": "Lichess4545 API",
+    "DESCRIPTION": """This v2 REST API serves various data relating to the Lichess4545 chess leagues.
+
+## Authentication
+
+Seasons and games are public. Every other request needs an API key, sent after the word `Token` in the `Authorization` header:
+
+```shell
+curl https://www.lichess4545.com/api/v2/leagues/ \\
+  --header 'Authorization: Token YOUR_API_KEY'
+```
+
+Some endpoints also need a permission, which a key gets from its groups. Site admins create keys and assign their groups.
+
+## Conventions
+
+- Timestamps are in milliseconds since the Unix epoch. Time controls are in seconds.
+- A field without a value is left out of the response. It is never `null`.
+- Paths end with a slash.""",
     "VERSION": "2",
+    "SERVERS": [{"url": "/"}],
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": "/api/v2",
     "PREPROCESSING_HOOKS": ["heltour.api_v2.schema.api_v2_only"],

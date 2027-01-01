@@ -8,6 +8,7 @@ from drf_spectacular.extensions import (
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.utils import (
     Direction,
+    OpenApiExample,
     OpenApiParameter,
     OpenApiResponse,
     PolymorphicProxySerializer,
@@ -94,6 +95,11 @@ class ErrorSerializer(serializers.Serializer[None]):
     detail = serializers.CharField()
 
 
+def error(description: str, detail: str) -> OpenApiResponse:
+    example = OpenApiExample("Error", value={"detail": detail})
+    return OpenApiResponse(ErrorSerializer, description, examples=[example])
+
+
 INVALID = OpenApiResponse(
     {
         "type": "object",
@@ -101,20 +107,20 @@ INVALID = OpenApiResponse(
     },
     description="A field is invalid. Each invalid field maps to its messages.",
 )
-UNAUTHENTICATED = OpenApiResponse(
-    ErrorSerializer, description="The API key is missing or unknown."
+UNAUTHENTICATED = error(
+    "The API key is missing or unknown.",
+    "Authentication credentials were not provided.",
 )
-UNKNOWN_KEY = OpenApiResponse(
-    ErrorSerializer,
-    description="The request has an unknown API key. This endpoint needs no key.",
+UNKNOWN_KEY = error(
+    "The request has an unknown API key. This endpoint needs no key.",
+    "Incorrect authentication credentials.",
 )
-FORBIDDEN = OpenApiResponse(
-    ErrorSerializer, description="The API key lacks the permission."
+FORBIDDEN = error(
+    "The API key lacks the permission.",
+    "You do not have permission to perform this action.",
 )
-NOT_FOUND = OpenApiResponse(ErrorSerializer, description="No record matches.")
-AMBIGUOUS = OpenApiResponse(
-    ErrorSerializer, description="More than one record matches."
-)
+NOT_FOUND = error("No record matches.", "Not found.")
+AMBIGUOUS = error("More than one record matches.", "More than one record matches.")
 
 LEAGUE_OR_ANY = OpenApiParameter(
     "league",
