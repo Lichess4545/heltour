@@ -31,3 +31,7 @@ class CanSetPlayerAvailability(ApiKeyPermission):
 
 class CanAssignAlternates(ApiKeyPermission):
     permission = "tournament.assign_alternate"
+
+
+class CanUpdatePairings(ApiKeyPermission):
+    permission = "tournament.update_pairing"

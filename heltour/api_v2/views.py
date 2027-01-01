@@ -15,6 +15,7 @@ from heltour.api_v2.permissions import (
     CanLinkChatAccounts,
     CanRecordPlayerContact,
     CanSetPlayerAvailability,
+    CanUpdatePairings,
 )
 from heltour.api_v2.schema import (
     AMBIGUOUS,
@@ -29,6 +30,7 @@ from heltour.api_v2.schema import (
     SEASON_OR_ANY,
     UNAUTHENTICATED,
     UNKNOWN_KEY,
+    UPDATE_REFUSED,
     LeagueWithRoundsSchema,
     RoundWithPairingsSchema,
     error,
@@ -45,6 +47,7 @@ from heltour.api_v2.serializers import (
     LeaguesSerializer,
     LeagueWithRoundsSerializer,
     PageQuerySerializer,
+    PairingUpdateSerializer,
     PlayedGameSerializer,
     PlayerAvailabilitySerializer,
     PlayerContactSerializer,
@@ -53,6 +56,7 @@ from heltour.api_v2.serializers import (
     RoundWithPairingsSerializer,
     SeasonSerializer,
     SeasonsSerializer,
+    UpdatedPairingSerializer,
     UpdatedPairingsSerializer,
     UserSerializer,
 )
@@ -60,6 +64,7 @@ from heltour.tournament.api import (
     assign_alternate_to_board,
     record_player_contact,
     set_player_availability,
+    update_matching_pairing,
 )
 from heltour.tournament.models import Player, PlayerPairing
 
@@ -83,6 +88,10 @@ CONFLICTS = {
     "player_red_card": "The player has a red card.",
     "scheduled_game": "The player has a scheduled game in the round.",
     "not_an_alternate": "The player is not an alternate for the board.",
+    "ambiguous": "More than one pairing matches.",
+    "colors_reversed": "The pairing has the colors the other way around.",
+    "game_link_conflict": "The pairing has another game link.",
+    "result_already_set": "The pairing has another result.",
 }
 
 
@@ -507,12 +516,68 @@ class AlternateAssignmentView(APIView):
         return no_content_unless(problem)
 
 
+class PairingUpdateView(APIView):
+    permission_classes = (IsAuthenticated, CanUpdatePairings)
+
+    @extend_schema(
+        operation_id="amendPairing",
+        tags=["Management"],
+        examples=examples.PAIRING_UPDATE,
+        summary="Amend the pairing of two players",
+        description=(
+            "The API key needs the `tournament.update_pairing` permission. "
+            "The request finds the pairing in the active rounds and changes only the "
+            "fields it holds.\n\n"
+            "When no pairing has the given colors, the request also finds one with "
+            "the colors swapped, unless `strict` is `true`. The answer then has a "
+            "`reversed` of `true`. With swapped colors, a request that holds "
+            "`result`, `whiteConfirmed` or `blackConfirmed` changes nothing and "
+            "gets a 409, because these fields would count for the wrong player.\n\n"
+            "When the pairing is marked as played with reversed colors, it is the "
+            "other way around for `result`: it needs the swapped colors, and gets a "
+            "409 with the colors of the pairing."
+        ),
+        parameters=[LEAGUE],
+        request=PairingUpdateSerializer,
+        responses={
+            200: UpdatedPairingSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+            409: UPDATE_REFUSED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = PairingUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        update = update_matching_pairing(
+            league_tag=league,
+            season_tag=wanted.get("season"),
+            white=wanted["white"],
+            black=wanted["black"],
+            strict=wanted["strict"],
+            game_link=wanted.get("gameLink"),
+            result=wanted.get("result"),
+            scheduled_time=wanted.get("scheduledAt"),
+            white_confirmed=wanted.get("whiteConfirmed"),
+            black_confirmed=wanted.get("blackConfirmed"),
+            refuse_sides_when_reversed=True,
+        )
+        if isinstance(update, str):
+            raise refusal(update)
+        return Response(UpdatedPairingSerializer(update).data)
+
+
 def no_content_unless(problem: str | None) -> Response:
-    if problem in CONFLICTS:
-        raise Conflict(CONFLICTS[problem])
     if problem is not None:
-        raise NotFound
+        raise refusal(problem)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def refusal(problem: str) -> APIException:
+    return Conflict(CONFLICTS[problem]) if problem in CONFLICTS else NotFound()
 
 
 def chat_user_id_in(data: Any) -> str:

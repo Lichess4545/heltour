@@ -1622,6 +1622,11 @@ class PlayerPairing(_BaseModel):
 
     tv_state = models.CharField(max_length=31, default='default', choices=TV_STATE_OPTIONS)
 
+    class Meta:
+        permissions = (
+            ('update_pairing', 'Can update the game, result and schedule of a pairing'),
+        )
+
     def __init__(self, *args, **kwargs):
         super(PlayerPairing, self).__init__(*args, **kwargs)
         self.initial_result = '' if self.pk is None else self.result

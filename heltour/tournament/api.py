@@ -1,5 +1,6 @@
 import re
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 import reversion
 from django.db.models import Q
@@ -23,6 +24,7 @@ from heltour.tournament.models import (
     LonePlayerPairing,
     Player,
     PlayerAvailability,
+    PlayerPairing,
     Round,
     Season,
     SeasonPlayer,
@@ -150,9 +152,57 @@ def update_pairing(request):
     except ValueError:
         return HttpResponse("Bad request", status=400)
 
+    update = update_matching_pairing(
+        league_tag=league_tag,
+        season_tag=season_tag,
+        white=white,
+        black=black,
+        strict=strict,
+        game_link=game_link,
+        result=result,
+        scheduled_time=datetime,
+        white_confirmed=white_confirmed,
+        black_confirmed=black_confirmed,
+    )
+    if isinstance(update, str):
+        return JsonResponse({"updated": 0, "error": update})
+    return JsonResponse(
+        {
+            "updated": 1,
+            "reversed": update.reversed,
+            "white": update.pairing.white.lichess_username,
+            "black": update.pairing.black.lichess_username,
+            "game_link_changed": update.game_link_changed,
+            "result_changed": update.result_changed,
+        }
+    )
+
+
+@dataclass(frozen=True)
+class UpdatedPairing:
+    pairing: PlayerPairing
+    reversed: bool
+    game_link_changed: bool
+    result_changed: bool
+
+
+def update_matching_pairing(
+    *,
+    league_tag: str | None,
+    season_tag: str | None,
+    white: str | None,
+    black: str | None,
+    strict: bool,
+    game_link: str | None,
+    result: str | None,
+    scheduled_time: datetime | None,
+    white_confirmed: bool | None,
+    black_confirmed: bool | None,
+    refuse_sides_when_reversed: bool = False,
+) -> UpdatedPairing | str:
     rounds = _get_active_rounds(league_tag=league_tag, season_tag=season_tag)
     if len(rounds) == 0:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
     pairings = []
     for r in rounds:
@@ -166,26 +216,35 @@ def update_pairing(request):
             pairings += list(_get_pairings(round_=r, player=None, white=black, black=white))
 
     if len(pairings) == 0:
-        return JsonResponse({"updated": 0, "error": "not_found"})
+        return "not_found"
     if len(pairings) > 1:
-        return JsonResponse({"updated": 0, "error": "ambiguous"})
+        return "ambiguous"
 
     pairing = pairings[0]
+
+    if refuse_sides_when_reversed:
+        # These fields would count for the wrong player. `colors_reversed` flips the
+        # points of a result, but not the side that a confirmation belongs to.
+        wrong_result = result is not None and reversed != pairing.colors_reversed
+        confirms = (white_confirmed, black_confirmed) != (None, None)
+        if wrong_result or (reversed and confirms):
+            return "colors_reversed"
+
     initial_game_link = pairing.game_link
     initial_result = pairing.result
 
     if strict:
         if game_link is not None and initial_game_link and initial_game_link != game_link:
-            return JsonResponse({"updated": 0, "error": "game_link_conflict"})
+            return "game_link_conflict"
         if result is not None and initial_result and initial_result != result:
-            return JsonResponse({"updated": 0, "error": "result_already_set"})
+            return "result_already_set"
 
     if game_link is not None:
         pairing.game_link = game_link
     if result is not None:
         pairing.result = result
-    if datetime is not None:
-        pairing.scheduled_time = datetime
+    if scheduled_time is not None:
+        pairing.scheduled_time = scheduled_time
     if white_confirmed is not None:
         pairing.white_confirmed = white_confirmed
     if black_confirmed is not None:
@@ -194,15 +253,11 @@ def update_pairing(request):
     with reversion.create_revision():
         reversion.set_comment("API: update_pairing")
         pairing.save()
-    return JsonResponse(
-        {
-            "updated": 1,
-            "reversed": reversed,
-            "white": pairing.white.lichess_username,
-            "black": pairing.black.lichess_username,
-            "game_link_changed": initial_game_link != pairing.game_link,
-            "result_changed": initial_result != pairing.result,
-        }
+    return UpdatedPairing(
+        pairing=pairing,
+        reversed=reversed,
+        game_link_changed=initial_game_link != pairing.game_link,
+        result_changed=initial_result != pairing.result,
     )
 
 

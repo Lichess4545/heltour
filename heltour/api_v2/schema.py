@@ -129,6 +129,11 @@ ASSIGNMENT_REFUSED = error(
     "The round is over, or the player cannot take the board.",
     "The player is not an alternate for the board.",
 )
+UPDATE_REFUSED = error(
+    "More than one pairing matches, `strict` refuses the update, or a result or a "
+    "confirmation would count for the wrong player.",
+    "The pairing has the colors the other way around.",
+)
 
 LEAGUE = OpenApiParameter(
     "league",

@@ -20,4 +20,8 @@ class Migration(migrations.Migration):
             name='alternateassignment',
             options={'permissions': (('assign_alternate', 'Can assign an alternate to a board'),)},
         ),
+        migrations.AlterModelOptions(
+            name='playerpairing',
+            options={'permissions': (('update_pairing', 'Can update the game, result and schedule of a pairing'),)},
+        ),
     ]

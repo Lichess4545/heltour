@@ -248,3 +248,33 @@ ALTERNATE_ASSIGNMENT = [
     ),
     invalid("team", "This field is required."),
 ]
+PAIRING_UPDATE = [
+    OpenApiExample(
+        "Finished game",
+        value={
+            "white": "Alice",
+            "black": "Bob",
+            "strict": True,
+            "gameLink": GAME_LINK["url"],
+            "result": "1-0",
+        },
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Scheduled game",
+        value={"white": "Alice", "black": "Bob", "scheduledAt": 1793644200000},
+        request_only=True,
+    ),
+    response(
+        "Updated",
+        {
+            "id": 90210,
+            "white": ALICE,
+            "black": BOB,
+            "reversed": False,
+            "gameLinkChanged": True,
+            "resultChanged": True,
+        },
+    ),
+    invalid("gameLink", "Enter the link of a lichess game."),
+]

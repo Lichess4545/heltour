@@ -65,6 +65,11 @@ endpoints = [
         views.AlternateAssignmentView.as_view(),
         name="alternate_assignment",
     ),
+    path(
+        "leagues/<slug:league>:amendPairing/",
+        views.PairingUpdateView.as_view(),
+        name="pairing_update",
+    ),
 ]
 
 urlpatterns = [

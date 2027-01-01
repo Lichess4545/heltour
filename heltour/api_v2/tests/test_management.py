@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
@@ -12,9 +12,11 @@ from heltour.tournament.models import (
     ApiKey,
     Player,
     PlayerAvailability,
+    PlayerPairing,
     PlayerPresence,
     Round,
     SeasonPlayer,
+    TeamPairing,
     TeamPlayerPairing,
 )
 from heltour.tournament.tests.testutils import (
@@ -391,3 +393,263 @@ class AlternateAssignmentErrorTestCase(
         grant(setter, "set_player_availability")
         self.assertEqual(self._assign(setter)[0], 403)
         self._assert_nothing_is_assigned()
+
+
+PAIRING = "/api/v2/leagues/{}:amendPairing/"
+LONE_PAIRING = PAIRING.format("loneleague")
+PLAYERS = {"white": "Player1", "black": "Player2"}
+SWAPPED: dict[str, Any] = {"white": "Player2", "black": "Player1"}
+GAME = "https://lichess.org/game/abcd1234"
+OTHER_GAME = "https://lichess.org/game/efgh5678"
+SCHEDULED_AT = datetime(2026, 11, 2, 18, 30, tzinfo=UTC)
+SCHEDULED_AT_MS = 1793644200000
+
+
+class PairingUpdateFixture(ApiV2TestCase):
+    permission = "update_pairing"
+    pairing_id: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        createCommonLeagueData()
+        cls.pairing_id = create_lone_pairing(
+            start_round("lone"), "Player1", "Player2"
+        ).pk
+
+    def _update(
+        self,
+        api_key: ApiKey | None = None,
+        league: str = "loneleague",
+        **fields: str | int | bool,
+    ) -> tuple[int, Any]:
+        path = PAIRING.format(league)
+        return self.status_and_json_of("POST", path, {**PLAYERS, **fields}, api_key)
+
+    def _store(self, **fields: Any) -> None:
+        PlayerPairing.objects.filter(pk=self.pairing_id).update(**fields)
+
+    def _pairing(self) -> PlayerPairing:
+        return uncached(PlayerPairing.objects.filter(pk=self.pairing_id)).get()
+
+    def _answer(self, **changes: bool) -> dict[str, Any]:
+        return {
+            "id": self.pairing_id,
+            "white": {"name": "Player1", "id": "player1"},
+            "black": {"name": "Player2", "id": "player2"},
+            "reversed": False,
+            "gameLinkChanged": False,
+            "resultChanged": False,
+            **changes,
+        }
+
+
+class PairingUpdateTestCase(PairingUpdateFixture):
+    def test_when_a_game_is_finished_its_link_and_result_are_stored(self) -> None:
+        self.assertEqual(
+            self._update(gameLink=f"{GAME}/black#12", result="1-0", strict=True),
+            (200, self._answer(gameLinkChanged=True, resultChanged=True)),
+        )
+        pairing = self._pairing()
+        self.assertEqual((pairing.game_link, pairing.result), (GAME, "1-0"))
+
+    def test_when_a_game_is_scheduled_only_its_time_changes(self) -> None:
+        self._store(game_link=GAME, result="1-0")
+        self.assertEqual(
+            self._update(season="loneseason", scheduledAt=SCHEDULED_AT_MS),
+            (200, self._answer()),
+        )
+        pairing = self._pairing()
+        self.assertEqual(pairing.scheduled_time, SCHEDULED_AT)
+        self.assertEqual((pairing.game_link, pairing.result), (GAME, "1-0"))
+
+    def test_when_a_player_confirms_only_their_confirmation_changes(self) -> None:
+        self._store(scheduled_time=SCHEDULED_AT, black_confirmed=True)
+        self.assertEqual(self._update(whiteConfirmed=True)[0], 200)
+        pairing = self._pairing()
+        self.assertTrue(pairing.white_confirmed and pairing.black_confirmed)
+        self.assertEqual(self._update(blackConfirmed=False)[0], 200)
+        self.assertFalse(self._pairing().black_confirmed)
+
+    def test_when_a_form_omits_confirmations_both_are_kept(self) -> None:
+        self._store(
+            scheduled_time=SCHEDULED_AT, white_confirmed=True, black_confirmed=True
+        )
+        response = self.client.post(
+            LONE_PAIRING,
+            urlencode({**PLAYERS, "gameLink": GAME}),
+            content_type="application/x-www-form-urlencoded",
+            headers=self.authorization(),
+        )
+        self.assertEqual(response.status_code, 200)
+        pairing = self._pairing()
+        self.assertEqual(pairing.game_link, GAME)
+        self.assertTrue(pairing.white_confirmed)
+        self.assertTrue(pairing.black_confirmed)
+
+    def test_when_the_time_changes_the_confirmations_are_removed(self) -> None:
+        self._store(white_confirmed=True, black_confirmed=True)
+        status, _ = self._update(scheduledAt=SCHEDULED_AT_MS, whiteConfirmed=True)
+        self.assertEqual(status, 200)
+        pairing = self._pairing()
+        self.assertFalse(pairing.white_confirmed or pairing.black_confirmed)
+
+    def test_when_the_colors_are_swapped_the_link_and_the_time_are_stored(
+        self,
+    ) -> None:
+        self.assertEqual(
+            self._update(**SWAPPED, gameLink=GAME, scheduledAt=SCHEDULED_AT_MS),
+            (200, self._answer(reversed=True, gameLinkChanged=True)),
+        )
+        pairing = self._pairing()
+        self.assertEqual(
+            (pairing.game_link, pairing.scheduled_time), (GAME, SCHEDULED_AT)
+        )
+
+    def test_when_the_pairing_has_reversed_colors_the_swapped_result_is_stored(
+        self,
+    ) -> None:
+        self._store(colors_reversed=True)
+        self.assertEqual(
+            self._update(**SWAPPED, result="1-0"),
+            (200, self._answer(reversed=True, resultChanged=True)),
+        )
+        pairing = self._pairing()
+        self.assertEqual((pairing.white_score(), pairing.black_score()), (0, 1))
+
+    def test_when_the_pairing_has_reversed_colors_a_player_can_confirm(self) -> None:
+        self._store(colors_reversed=True)
+        self.assertEqual(self._update(whiteConfirmed=True), (200, self._answer()))
+        self.assertTrue(self._pairing().white_confirmed)
+
+    def test_when_the_request_is_not_strict_the_game_is_replaced_or_removed(
+        self,
+    ) -> None:
+        self._store(game_link=GAME, result="1-0")
+        for link, result in ((OTHER_GAME, "0-1"), ("", "")):
+            with self.subTest(link=link):
+                self.assertEqual(
+                    self._update(gameLink=link, result=result),
+                    (200, self._answer(gameLinkChanged=True, resultChanged=True)),
+                )
+                pairing = self._pairing()
+                self.assertEqual((pairing.game_link, pairing.result), (link, result))
+
+    def test_when_a_team_game_has_a_result_the_match_points_are_updated(self) -> None:
+        match = create_team_pairing(start_round("team"), {}, {})
+        status, _ = self._update(league="teamleague", black="Player3", result="1-0")
+        self.assertEqual(status, 200)
+        [updated] = uncached(TeamPairing.objects.filter(pk=match.pk))
+        self.assertEqual((updated.white_points, updated.black_points), (1, 0))
+
+
+class PairingUpdateErrorTestCase(ShushedApiV2TestCase, PairingUpdateFixture):
+    def _assert_the_pairing_has(self, game_link: str, result: str) -> None:
+        pairing = self._pairing()
+        self.assertEqual((pairing.game_link, pairing.result), (game_link, result))
+
+    def test_when_no_pairing_matches_nothing_is_found(self) -> None:
+        mismatches: list[dict[str, Any]] = [
+            {"league": "unknown"},
+            {"season": "unknown"},
+            {"black": "Player3"},
+            {"strict": True, **SWAPPED},
+        ]
+        for changes in mismatches:
+            with self.subTest(changes=changes):
+                answer = self._update(result="1-0", **changes)
+                self.assertEqual(answer, (404, {"detail": "Not found."}))
+        self._assert_the_pairing_has("", "")
+
+    def test_when_two_pairings_match_the_update_is_refused(self) -> None:
+        create_lone_pairing(start_round("lone", 2), "Player1", "Player2")
+        self.assertEqual(
+            self._update(result="1-0"),
+            (409, {"detail": "More than one pairing matches."}),
+        )
+        self._assert_the_pairing_has("", "")
+
+    def test_when_the_colors_are_swapped_what_counts_for_one_player_is_refused(
+        self,
+    ) -> None:
+        refused: list[dict[str, Any]] = [
+            {"result": "1-0"},
+            {"whiteConfirmed": True},
+            {"blackConfirmed": False},
+        ]
+        detail = "The pairing has the colors the other way around."
+        for fields in refused:
+            with self.subTest(fields=fields):
+                self.assertEqual(
+                    self._update(**SWAPPED, gameLink=GAME, **fields),
+                    (409, {"detail": detail}),
+                )
+        self._assert_the_pairing_has("", "")
+        self.assertFalse(self._pairing().white_confirmed)
+
+    def test_when_the_pairing_has_reversed_colors_the_result_is_refused(self) -> None:
+        self._store(colors_reversed=True)
+        self.assertEqual(
+            self._update(result="1-0"),
+            (409, {"detail": "The pairing has the colors the other way around."}),
+        )
+        self._assert_the_pairing_has("", "")
+
+    def test_when_the_request_is_strict_the_game_is_not_replaced(self) -> None:
+        self._store(game_link=GAME, result="1-0")
+        self.assertEqual(
+            self._update(strict=True, gameLink=OTHER_GAME),
+            (409, {"detail": "The pairing has another game link."}),
+        )
+        self.assertEqual(
+            self._update(strict=True, gameLink=GAME, result="0-1"),
+            (409, {"detail": "The pairing has another result."}),
+        )
+        self._assert_the_pairing_has(GAME, "1-0")
+
+    def test_when_the_request_is_strict_the_stored_game_is_accepted_again(
+        self,
+    ) -> None:
+        self._store(game_link=GAME, result="1-0")
+        self.assertEqual(
+            self._update(strict=True, gameLink=GAME, result="1-0"),
+            (200, self._answer()),
+        )
+        self._assert_the_pairing_has(GAME, "1-0")
+
+    def test_when_a_field_is_invalid_the_request_is_bad(self) -> None:
+        timestamp = "Enter a timestamp in milliseconds since the Unix epoch."
+        invalid: list[tuple[str, Any, str]] = [
+            ("gameLink", "https://example.com/abcd1234", "Enter the link of a lichess"),
+            ("result", "2-0", '"2-0" is not a valid choice.'),
+            ("scheduledAt", "2026-11-02T18:30:00Z", timestamp),
+            ("scheduledAt", 10**18, timestamp),
+            ("scheduledAt", True, timestamp),
+            ("whiteConfirmed", "perhaps", "Must be a valid boolean."),
+        ]
+        for field, value, message in invalid:
+            with self.subTest(field=field, value=value):
+                status, errors = self._update(**{field: value})
+                self.assertEqual((status, list(errors)), (400, [field]))
+                self.assertIn(message, errors[field][0])
+
+    def test_when_a_needed_field_is_missing_the_request_is_bad(self) -> None:
+        for field in PLAYERS:
+            body = {key: value for key, value in PLAYERS.items() if key != field}
+            with self.subTest(missing=field):
+                answer = self.status_and_json_of("POST", LONE_PAIRING, body)
+                self.assertEqual(answer, (400, {field: ["This field is required."]}))
+
+    def test_when_no_token_is_given_the_request_is_unauthorized(self) -> None:
+        response = self.client.post(
+            LONE_PAIRING, PLAYERS, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_when_the_keys_groups_lack_the_permission_the_request_is_forbidden(
+        self,
+    ) -> None:
+        setter = ApiKey.objects.create(name="setter")
+        grant(setter, "set_player_availability")
+        self.assertEqual(self._update(setter, result="1-0")[0], 403)
+        self._assert_the_pairing_has("", "")
