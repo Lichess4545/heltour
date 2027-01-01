@@ -12,4 +12,8 @@ class Migration(migrations.Migration):
             name='playerpresence',
             options={'permissions': (('record_player_contact', 'Can record that a player contacted their opponent'),)},
         ),
+        migrations.AlterModelOptions(
+            name='playeravailability',
+            options={'permissions': (('set_player_availability', 'Can set whether a player is available for a round'),), 'verbose_name_plural': 'player availabilities'},
+        ),
     ]

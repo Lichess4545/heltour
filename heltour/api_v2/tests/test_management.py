@@ -1,15 +1,25 @@
 from datetime import datetime, timedelta
+from typing import Any
+from urllib.parse import urlencode
 
 from django.utils import timezone
 
 from heltour.api_v2.selectors import uncached
 from heltour.api_v2.tests.testutils import ApiV2TestCase, ShushedApiV2TestCase, grant
-from heltour.tournament.models import ApiKey, PlayerPresence, Round
+from heltour.tournament.models import (
+    ApiKey,
+    Player,
+    PlayerAvailability,
+    PlayerPresence,
+    Round,
+    SeasonPlayer,
+)
 from heltour.tournament.tests.testutils import (
     create_lone_pairing,
     create_team_pairing,
     createCommonLeagueData,
     get_player,
+    get_round,
     start_round,
 )
 
@@ -110,3 +120,120 @@ class PlayerContactErrorTestCase(ShushedApiV2TestCase, PlayerContactFixture):
         grant(linker, "link_chat_account")
         self.assertEqual(self.status_of_post(PLAYER_CONTACT, CONTACT, linker), 403)
         self.assertEqual(presences(), [])
+
+
+PLAYER_AVAILABILITY = "/api/v2/leagues/{}:setPlayerAvailability/"
+LONE_AVAILABILITY = PLAYER_AVAILABILITY.format("loneleague")
+UNAVAILABLE = {"player": "Player1", "available": False}
+
+
+def availabilities() -> list[tuple[str, int, bool]]:
+    rows = uncached(PlayerAvailability.objects.select_related("player", "round"))
+    return [
+        (row.player.lichess_username, row.round.number, row.is_available)
+        for row in rows
+    ]
+
+
+class PlayerAvailabilityFixture(ApiV2TestCase):
+    permission = "set_player_availability"
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        createCommonLeagueData()
+        start_round("lone")
+
+    def _set(
+        self,
+        api_key: ApiKey | None = None,
+        league: str = "loneleague",
+        **changes: str | int | bool,
+    ) -> tuple[int, Any]:
+        path = PLAYER_AVAILABILITY.format(league)
+        return self.status_and_json_of(
+            "POST", path, {**UNAVAILABLE, **changes}, api_key
+        )
+
+
+class PlayerAvailabilityTestCase(PlayerAvailabilityFixture):
+    def test_when_no_round_is_given_the_first_unfinished_round_is_used(self) -> None:
+        self.assertEqual(self._set(), (204, None))
+        self.assertEqual(availabilities(), [("Player1", 1, False)])
+
+    def test_when_a_round_is_given_it_is_used(self) -> None:
+        self.assertEqual(self._set(season="loneseason", round=2), (204, None))
+        self.assertEqual(availabilities(), [("Player1", 2, False)])
+
+    def test_when_the_availability_changes_it_is_replaced(self) -> None:
+        self._set()
+        self.assertEqual(self._set(player="pLAYER1", available=True), (204, None))
+        self.assertEqual(availabilities(), [("Player1", 1, True)])
+
+
+class PlayerAvailabilityErrorTestCase(ShushedApiV2TestCase, PlayerAvailabilityFixture):
+    def test_when_no_round_or_player_matches_nothing_is_found(self) -> None:
+        Player.objects.create(lichess_username="Outsider")
+        mismatches: list[dict[str, Any]] = [
+            {"league": "unknown"},
+            {"season": "unknown"},
+            {"round": 99},
+            {"player": "Unknown"},
+            {"player": "Outsider"},
+        ]
+        for changes in mismatches:
+            with self.subTest(changes=changes):
+                self.assertEqual(self._set(**changes), (404, {"detail": "Not found."}))
+        self.assertEqual(availabilities(), [])
+
+    def test_when_the_round_is_over_the_availability_is_locked(self) -> None:
+        Round.objects.filter(pk=get_round("lone", 1).pk).update(is_completed=True)
+        self.assertEqual(self._set(round=1), (409, {"detail": "The round is over."}))
+        self.assertEqual(availabilities(), [])
+
+    def test_when_the_player_has_a_red_card_the_availability_is_locked(self) -> None:
+        SeasonPlayer.objects.filter(player=get_player("Player1")).update(games_missed=2)
+        self.assertEqual(self._set(), (409, {"detail": "The player has a red card."}))
+        self.assertEqual(availabilities(), [])
+
+    def test_when_the_player_has_a_scheduled_game_the_availability_is_locked(
+        self,
+    ) -> None:
+        create_lone_pairing(
+            get_round("lone", 1), "Player1", "Player2", scheduled_time=timezone.now()
+        )
+        detail = "The player has a scheduled game in the round."
+        self.assertEqual(self._set(), (409, {"detail": detail}))
+        self.assertNotIn(("Player1", 1, False), availabilities())
+
+    def test_when_a_needed_field_is_missing_the_request_is_bad(self) -> None:
+        for field in UNAVAILABLE:
+            body = {key: value for key, value in UNAVAILABLE.items() if key != field}
+            with self.subTest(missing=field):
+                answer = self.status_and_json_of("POST", LONE_AVAILABILITY, body)
+                self.assertEqual(answer, (400, {field: ["This field is required."]}))
+
+    def test_when_a_form_omits_availability_the_request_is_bad(self) -> None:
+        response = self.client.post(
+            LONE_AVAILABILITY,
+            urlencode({"player": "Player1"}),
+            content_type="application/x-www-form-urlencoded",
+            headers=self.authorization(),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"available": ["This field is required."]})
+        self.assertEqual(availabilities(), [])
+
+    def test_when_no_token_is_given_the_request_is_unauthorized(self) -> None:
+        response = self.client.post(
+            LONE_AVAILABILITY, UNAVAILABLE, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_when_the_keys_groups_lack_the_permission_the_request_is_forbidden(
+        self,
+    ) -> None:
+        recorder = ApiKey.objects.create(name="recorder")
+        grant(recorder, "record_player_contact")
+        self.assertEqual(self._set(recorder)[0], 403)
+        self.assertEqual(availabilities(), [])

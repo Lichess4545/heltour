@@ -524,32 +524,49 @@ def set_availability(request):
     except ValueError:
         return HttpResponse("Bad request", status=400)
 
+    error = set_player_availability(
+        league_tag, season_tag, round_num, player_name, is_available
+    )
+    if error is not None:
+        return JsonResponse({"updated": 0, "error": error})
+    return JsonResponse({"updated": 1})
+
+
+def set_player_availability(
+    league_tag: str | None,
+    season_tag: str | None,
+    round_num: int | None,
+    player_name: str | None,
+    is_available: bool,
+) -> str | None:
     try:
         round_ = _get_next_round(league_tag, season_tag, round_num)
-        player = Player.objects.filter(lichess_username__iexact=player_name).first()
-        season_player = SeasonPlayer.objects.filter(
-            player=player, season=round_.season
-        ).first()
     except IndexError:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
+    player = Player.objects.filter(lichess_username__iexact=player_name).first()
     if player is None:
-        return JsonResponse({"updated": 0, "error": "player_not_found"})
+        return "player_not_found"
 
     if round_.is_completed:
-        return JsonResponse({"updated": 0, "error": "round_over"})
+        return "round_over"
+
+    season_player = SeasonPlayer.objects.filter(
+        player=player, season=round_.season
+    ).first()
+    if season_player is None:
+        return "player_not_in_season"
 
     if season_player.card_color == "red":
-        return JsonResponse({"updated": 0, "error": "player_red_card"})
+        return "player_red_card"
 
     if season_player.has_scheduled_game_in_round(round_):
-        return JsonResponse({"updated": 0, "error": "scheduled_game"})
+        return "scheduled_game"
 
     PlayerAvailability.objects.update_or_create(
         round=round_, player=player, defaults={"is_available": is_available}
     )
-
-    return JsonResponse({"updated": 1})
+    return None
 
 
 @require_GET

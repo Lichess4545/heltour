@@ -13,11 +13,14 @@ from heltour.api_v2.permissions import (
     CanFindPlayersByEmail,
     CanLinkChatAccounts,
     CanRecordPlayerContact,
+    CanSetPlayerAvailability,
 )
 from heltour.api_v2.schema import (
     AMBIGUOUS,
+    AVAILABILITY_LOCKED,
     FORBIDDEN,
     INVALID,
+    LEAGUE,
     LEAGUE_OR_ANY,
     NOT_FOUND,
     ROUND_ID,
@@ -26,6 +29,7 @@ from heltour.api_v2.schema import (
     UNKNOWN_KEY,
     LeagueWithRoundsSchema,
     RoundWithPairingsSchema,
+    error,
 )
 from heltour.api_v2.serializers import (
     DEFAULT_PAGE_SIZE,
@@ -39,6 +43,7 @@ from heltour.api_v2.serializers import (
     LeagueWithRoundsSerializer,
     PageQuerySerializer,
     PlayedGameSerializer,
+    PlayerAvailabilitySerializer,
     PlayerContactSerializer,
     PlayersSerializer,
     RoundsSerializer,
@@ -48,7 +53,7 @@ from heltour.api_v2.serializers import (
     UpdatedPairingsSerializer,
     UserSerializer,
 )
-from heltour.tournament.api import record_player_contact
+from heltour.tournament.api import record_player_contact, set_player_availability
 from heltour.tournament.models import Player, PlayerPairing
 
 Found = TypeVar("Found")
@@ -60,6 +65,17 @@ class Ambiguous(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "More than one record matches."
     default_code = "ambiguous"
+
+
+class AvailabilityLocked(APIException):
+    status_code = status.HTTP_409_CONFLICT
+
+
+AVAILABILITY_LOCKS = {
+    "round_over": "The round is over.",
+    "player_red_card": "The player has a red card.",
+    "scheduled_game": "The player has a scheduled game in the round.",
+}
 
 
 class PublicView(APIView):
@@ -403,6 +419,48 @@ class PlayerContactView(APIView):
         contact = body.validated_data
         updated = record_player_contact(contact["sender"], contact["recipient"])
         return Response(UpdatedPairingsSerializer({"updated": updated}).data)
+
+
+class PlayerAvailabilityView(APIView):
+    permission_classes = (IsAuthenticated, CanSetPlayerAvailability)
+
+    @extend_schema(
+        operation_id="setPlayerAvailability",
+        tags=["Management"],
+        examples=examples.PLAYER_AVAILABILITY,
+        summary="Set whether a player is available for a round",
+        description=(
+            "The API key needs the `tournament.set_player_availability` permission."
+        ),
+        parameters=[LEAGUE],
+        request=PlayerAvailabilitySerializer,
+        responses={
+            204: OpenApiResponse(description="The availability is set."),
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: error(
+                "No round matches, or the player is not in the season.", "Not found."
+            ),
+            409: AVAILABILITY_LOCKED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = PlayerAvailabilitySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        problem = set_player_availability(
+            league,
+            wanted.get("season"),
+            wanted.get("round"),
+            wanted["player"],
+            wanted["available"],
+        )
+        if problem in AVAILABILITY_LOCKS:
+            raise AvailabilityLocked(AVAILABILITY_LOCKS[problem])
+        if problem is not None:
+            raise NotFound
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def chat_user_id_in(data: Any) -> str:

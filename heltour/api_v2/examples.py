@@ -216,3 +216,16 @@ PLAYER_CONTACT = [
     response("Not opponents", {"updated": 0}),
     invalid("recipient", "This field is required."),
 ]
+PLAYER_AVAILABILITY = [
+    OpenApiExample(
+        "Next round",
+        value={"player": "Alice", "available": False},
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Given round",
+        value={"season": "42", "round": 3, "player": "Alice", "available": False},
+        request_only=True,
+    ),
+    invalid("available", "This field is required."),
+]

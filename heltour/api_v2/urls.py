@@ -55,6 +55,11 @@ endpoints = [
         views.PlayerContactView.as_view(),
         name="player_contact",
     ),
+    path(
+        "leagues/<slug:league>:setPlayerAvailability/",
+        views.PlayerAvailabilityView.as_view(),
+        name="player_availability",
+    ),
 ]
 
 urlpatterns = [

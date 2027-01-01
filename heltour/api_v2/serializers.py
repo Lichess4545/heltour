@@ -10,6 +10,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
+from rest_framework.fields import empty
 from rest_framework.utils.serializer_helpers import ReturnDict
 
 from heltour.api_v2.selectors import (
@@ -58,6 +59,12 @@ class WithoutNullsSerializer(serializers.Serializer[Instance]):
 class EpochMillisecondsField(serializers.Field[datetime, datetime, int, Any]):
     def to_representation(self, value: datetime) -> int:
         return round(value.timestamp() * 1000)
+
+
+class ExplicitBooleanField(serializers.BooleanField):
+    """A boolean that a form can leave out without it counting as `false`."""
+
+    default_empty_html = empty
 
 
 class ActiveQuerySerializer(serializers.Serializer[None]):
@@ -147,6 +154,25 @@ class PlayerContactSerializer(serializers.Serializer[None]):
 
 class UpdatedPairingsSerializer(serializers.Serializer[dict[str, int]]):
     updated = serializers.IntegerField(help_text="The number of updated pairings.")
+
+
+class PlayerAvailabilitySerializer(serializers.Serializer[None]):
+    season = serializers.CharField(
+        required=False,
+        help_text=(
+            "The tag of an active season. Without it, the request uses the newest "
+            "active season that has an unfinished round."
+        ),
+    )
+    round = serializers.IntegerField(
+        required=False,
+        help_text=(
+            "The `number` of a round, not its `id`. Without it, the request uses "
+            "the first unfinished round."
+        ),
+    )
+    player = serializers.CharField(help_text="The lichess username of the player.")
+    available = ExplicitBooleanField()
 
 
 class LeagueSerializer(WithoutNullsSerializer[League]):

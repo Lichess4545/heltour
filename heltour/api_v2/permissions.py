@@ -23,3 +23,7 @@ class CanLinkChatAccounts(ApiKeyPermission):
 
 class CanRecordPlayerContact(ApiKeyPermission):
     permission = "tournament.record_player_contact"
+
+
+class CanSetPlayerAvailability(ApiKeyPermission):
+    permission = "tournament.set_player_availability"

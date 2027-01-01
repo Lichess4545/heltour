@@ -2252,6 +2252,9 @@ class PlayerAvailability(_BaseModel):
 
     class Meta:
         verbose_name_plural = 'player availabilities'
+        permissions = (
+            ('set_player_availability', 'Can set whether a player is available for a round'),
+        )
 
     def __init__(self, *args, **kwargs):
         super(PlayerAvailability, self).__init__(*args, **kwargs)

@@ -121,7 +121,18 @@ FORBIDDEN = error(
 )
 NOT_FOUND = error("No record matches.", "Not found.")
 AMBIGUOUS = error("More than one record matches.", "More than one record matches.")
+AVAILABILITY_LOCKED = error(
+    "The round is over, or the player has a red card or a scheduled game.",
+    "The player has a scheduled game in the round.",
+)
 
+LEAGUE = OpenApiParameter(
+    "league",
+    str,
+    OpenApiParameter.PATH,
+    pattern=SLUG,
+    description="The tag of a league.",
+)
 LEAGUE_OR_ANY = OpenApiParameter(
     "league",
     str,
