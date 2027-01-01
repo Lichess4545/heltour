@@ -154,6 +154,30 @@ def pairings_that_need_ratings() -> QuerySet[PlayerPairing]:
             Q(white_rating=None) | Q(black_rating=None)
         ).nocache()
 
+
+def _is_lichess_user(player_meta, player):
+    user_id = player_meta.get('user', {}).get('id')
+    if player is None or user_id is None:
+        return False
+    return user_id.lower() == player.lichess_username.lower()
+
+
+def _player_metas_as_paired(game_meta, pairing):
+    """The Lichess metadata of the pairing's white and black player, in that order.
+
+    A game can be played with the opposite colors to the ones assigned in its
+    pairing. The players are matched by their Lichess id rather than by
+    pairing.colors_reversed, because that flag may be set only after the ratings
+    are stored. If neither player is recognized, e.g. because an account was
+    renamed, the colors are assumed to be as paired.
+    """
+    white_meta = game_meta['players']['white']
+    black_meta = game_meta['players']['black']
+    if _is_lichess_user(white_meta, pairing.black) or _is_lichess_user(black_meta, pairing.white):
+        return black_meta, white_meta
+    return white_meta, black_meta
+
+
 @app.task()
 def populate_historical_ratings():
     pairings_qs = pairings_that_need_ratings()
@@ -166,8 +190,9 @@ def populate_historical_ratings():
             continue
         p.refresh_from_db()
         game_meta = lichessapi.get_game_meta(p.game_id(), priority=0, timeout=300)
-        p.white_rating = game_meta['players']['white']['rating']
-        p.black_rating = game_meta['players']['black']['rating']
+        white_meta, black_meta = _player_metas_as_paired(game_meta, p)
+        p.white_rating = white_meta['rating']
+        p.black_rating = black_meta['rating']
         p.save(update_fields=['white_rating', 'black_rating'])
         api_poll_count += 1
         if api_poll_count >= 100:
@@ -274,8 +299,8 @@ def _find_closest_rating(player, date, season):
             log = logger.about(pairing=p, player=player).bind(game_id=p.game_id())
             try:
                 game_meta = lichessapi.get_game_meta(p.game_id(), priority=0, timeout=300)
-                player_meta = game_meta['players']['white'] if p.white == player else \
-                    game_meta['players']['black']
+                white_meta, black_meta = _player_metas_as_paired(game_meta, p)
+                player_meta = white_meta if p.white == player else black_meta
                 if 'ratingDiff' in player_meta:
                     return player_meta['rating'] + player_meta['ratingDiff']
             except lichessapi.ApiClientError:

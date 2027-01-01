@@ -37,6 +37,7 @@ from heltour.tournament.tasks import (
     _create_or_update_broadcast,
     _create_or_update_broadcast_round,
     _create_team_string,
+    _find_closest_rating,
     active_player_usernames,
     create_broadcast,
     create_broadcast_round,
@@ -44,6 +45,7 @@ from heltour.tournament.tasks import (
     create_teams,
     fetch_players_to_update,
     notify_slack_link,
+    populate_historical_ratings,
     start_games,
     store_account_email,
     update_broadcast,
@@ -150,6 +152,83 @@ class TestUpdateRatings(TestCase):
         self.assertEqual(p2.rating_for(league=tl), 1800)
         self.assertEqual(p2.rating_for(league=self.l960), 1000)
         self.assertEqual(get_player("Player3").rating_for(league=tl), 0)
+
+
+@patch("heltour.tournament.lichessapi.get_game_meta", autospec=True)
+class TestHistoricalRatings(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        createCommonLeagueData()
+        cls.pairing = LonePlayerPairing.objects.create(
+            round=get_round(league_type="lone", round_number=1),
+            white=get_player("Player1"),
+            black=get_player("Player2"),
+            game_link="https://lichess.org/game/abcd1234",
+            result="1-0",
+            pairing_order=1,
+        )
+
+    def _game_meta(self, white, black):
+        return {
+            "players": {
+                color: {
+                    "user": {"name": name, "id": name.lower()},
+                    "rating": rating,
+                    "ratingDiff": diff,
+                }
+                for color, (name, rating, diff) in (("white", white), ("black", black))
+            }
+        }
+
+    def _populated_ratings(self):
+        populate_historical_ratings()
+        pairing = LonePlayerPairing.objects.nocache().get(pk=self.pairing.pk)
+        return pairing.white_rating, pairing.black_rating
+
+    def test_ratings_when_colors_are_as_paired(self, get_game_meta):
+        get_game_meta.return_value = self._game_meta(
+            white=("Player1", 1500, -5), black=("Player2", 1900, 5)
+        )
+        self.assertEqual(self._populated_ratings(), (1500, 1900))
+
+    def test_ratings_follow_the_players_when_colors_were_reversed(self, get_game_meta):
+        # colors_reversed is not set: a moderator may only set it later on.
+        get_game_meta.return_value = self._game_meta(
+            white=("Player2", 1900, 5), black=("Player1", 1500, -5)
+        )
+        self.assertEqual(self._populated_ratings(), (1500, 1900))
+
+    def test_reversed_colors_are_seen_when_one_player_was_renamed(self, get_game_meta):
+        get_game_meta.return_value = self._game_meta(
+            white=("Renamed", 1900, 5), black=("Player1", 1500, -5)
+        )
+        self.assertEqual(self._populated_ratings(), (1500, 1900))
+
+    def test_colors_are_as_paired_when_no_player_is_recognized(self, get_game_meta):
+        game_meta = self._game_meta(
+            white=("Renamed", 1500, -5), black=("Player2", 1900, 5)
+        )
+        del game_meta["players"]["black"]["user"]
+        get_game_meta.return_value = game_meta
+        self.assertEqual(self._populated_ratings(), (1500, 1900))
+
+    def test_closest_rating_follows_the_player_when_colors_were_reversed(
+        self, get_game_meta
+    ):
+        get_game_meta.return_value = self._game_meta(
+            white=("Player2", 1900, 5), black=("Player1", 1500, -5)
+        )
+        LonePlayerPairing.objects.filter(pk=self.pairing.pk).update(
+            white_rating=1500, black_rating=1900
+        )
+        round_ = self.pairing.round
+        Round.objects.filter(pk=round_.pk).update(end_date=timezone.now())
+        date = timezone.now() + timedelta(days=1)
+        for name, rating in (("Player1", 1495), ("Player2", 1905)):
+            with self.subTest(name):
+                self.assertEqual(
+                    _find_closest_rating(get_player(name), date, round_.season), rating
+                )
 
 
 class TestUpdateTVState(TestCase):
