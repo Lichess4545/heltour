@@ -768,14 +768,20 @@ class SeasonAdmin(_BaseAdmin):
             form = forms.TeamSpamForm(season, request.POST)
             if form.is_valid() and form.cleaned_data['confirm_send']:
                 teams = season.team_set.all()
+                sent = 0
                 for t in teams:
                     if t.slack_channel:
                         chatbackend.channel_message(
                             channel=t.slack_channel,
                             text=form.cleaned_data["text"]
                         )
+                        sent += 1
                         time.sleep(1)
-                self.message_user(request, 'Spam sent to %d teams.' % len(teams), messages.INFO)
+                skipped = len(teams) - sent
+                msg = 'Spam sent to %d teams.' % sent
+                if skipped:
+                    msg += ' Skipped %d teams without a Slack channel.' % skipped
+                self.message_user(request, msg, messages.INFO)
                 return redirect('admin:tournament_season_changelist')
         else:
             form = forms.TeamSpamForm(season)
