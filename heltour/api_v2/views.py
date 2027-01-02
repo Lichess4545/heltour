@@ -9,24 +9,37 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from heltour.api_v2 import examples, selectors, services
-from heltour.api_v2.permissions import CanFindPlayersByEmail, CanLinkChatAccounts
+from heltour.api_v2.permissions import (
+    CanAssignAlternates,
+    CanFindPlayersByEmail,
+    CanLinkChatAccounts,
+    CanRecordPlayerContact,
+    CanSetPlayerAvailability,
+    CanUpdatePairings,
+)
 from heltour.api_v2.schema import (
     AMBIGUOUS,
+    ASSIGNMENT_REFUSED,
+    AVAILABILITY_LOCKED,
     FORBIDDEN,
     INVALID,
+    LEAGUE,
     LEAGUE_OR_ANY,
     NOT_FOUND,
     ROUND_ID,
     SEASON_OR_ANY,
     UNAUTHENTICATED,
     UNKNOWN_KEY,
+    UPDATE_REFUSED,
     LeagueWithRoundsSchema,
     RoundWithPairingsSchema,
+    error,
 )
 from heltour.api_v2.serializers import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     ActiveQuerySerializer,
+    AlternateAssignmentSerializer,
     ChatAccountSerializer,
     ChatUserIdSerializer,
     EmailSerializer,
@@ -34,13 +47,24 @@ from heltour.api_v2.serializers import (
     LeaguesSerializer,
     LeagueWithRoundsSerializer,
     PageQuerySerializer,
+    PairingUpdateSerializer,
     PlayedGameSerializer,
+    PlayerAvailabilitySerializer,
+    PlayerContactSerializer,
     PlayersSerializer,
     RoundsSerializer,
     RoundWithPairingsSerializer,
     SeasonSerializer,
     SeasonsSerializer,
+    UpdatedPairingSerializer,
+    UpdatedPairingsSerializer,
     UserSerializer,
+)
+from heltour.tournament.api import (
+    assign_alternate_to_board,
+    record_player_contact,
+    set_player_availability,
+    update_matching_pairing,
 )
 from heltour.tournament.models import Player, PlayerPairing
 
@@ -53,6 +77,22 @@ class Ambiguous(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "More than one record matches."
     default_code = "ambiguous"
+
+
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+
+
+CONFLICTS = {
+    "round_over": "The round is over.",
+    "player_red_card": "The player has a red card.",
+    "scheduled_game": "The player has a scheduled game in the round.",
+    "not_an_alternate": "The player is not an alternate for the board.",
+    "ambiguous": "More than one pairing matches.",
+    "colors_reversed": "The pairing has the colors the other way around.",
+    "game_link_conflict": "The pairing has another game link.",
+    "result_already_set": "The pairing has another result.",
+}
 
 
 class PublicView(APIView):
@@ -367,6 +407,177 @@ class PlayersByChatUserView(APIView):
     def get(self, request: Request, chat_user_id: str) -> Response:
         valid = chat_user_id_in({"chatUserId": chat_user_id})
         return Response(PlayersSerializer(selectors.players_linked_to(valid)).data)
+
+
+class PlayerContactView(APIView):
+    permission_classes = (IsAuthenticated, CanRecordPlayerContact)
+
+    @extend_schema(
+        operation_id="recordContact",
+        tags=["Management"],
+        examples=examples.PLAYER_CONTACT,
+        summary="Record that a player messaged their opponent",
+        description=(
+            "The API key needs the `tournament.record_player_contact` permission. "
+            "The request updates each pairing between the two players in the active "
+            "rounds. When there is none, `updated` is 0."
+        ),
+        request=PlayerContactSerializer,
+        responses={
+            200: UpdatedPairingsSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+        },
+    )
+    def post(self, request: Request) -> Response:
+        body = PlayerContactSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        contact = body.validated_data
+        updated = record_player_contact(contact["sender"], contact["recipient"])
+        return Response(UpdatedPairingsSerializer({"updated": updated}).data)
+
+
+class PlayerAvailabilityView(APIView):
+    permission_classes = (IsAuthenticated, CanSetPlayerAvailability)
+
+    @extend_schema(
+        operation_id="setPlayerAvailability",
+        tags=["Management"],
+        examples=examples.PLAYER_AVAILABILITY,
+        summary="Set whether a player is available for a round",
+        description=(
+            "The API key needs the `tournament.set_player_availability` permission."
+        ),
+        parameters=[LEAGUE],
+        request=PlayerAvailabilitySerializer,
+        responses={
+            204: OpenApiResponse(description="The availability is set."),
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: error(
+                "No round matches, or the player is not in the season.", "Not found."
+            ),
+            409: AVAILABILITY_LOCKED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = PlayerAvailabilitySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        problem = set_player_availability(
+            league,
+            wanted.get("season"),
+            wanted.get("round"),
+            wanted["player"],
+            wanted["available"],
+        )
+        return no_content_unless(problem)
+
+
+class AlternateAssignmentView(APIView):
+    permission_classes = (IsAuthenticated, CanAssignAlternates)
+
+    @extend_schema(
+        operation_id="assignAlternate",
+        tags=["Management"],
+        examples=examples.ALTERNATE_ASSIGNMENT,
+        summary="Assign an alternate to a board of a team",
+        description=(
+            "The API key needs the `tournament.assign_alternate` permission. "
+            "The player must be an alternate for the board, or a member of the team "
+            "on that board or a lower one. The player replaces whoever has the board "
+            "in the round, also in a pairing that exists already."
+        ),
+        parameters=[LEAGUE],
+        request=AlternateAssignmentSerializer,
+        responses={
+            204: OpenApiResponse(description="The player has the board."),
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: error("No round, team or player matches.", "Not found."),
+            409: ASSIGNMENT_REFUSED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = AlternateAssignmentSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        problem = assign_alternate_to_board(
+            league,
+            wanted.get("season"),
+            wanted.get("round"),
+            wanted["team"],
+            wanted["board"],
+            wanted["player"],
+        )
+        return no_content_unless(problem)
+
+
+class PairingUpdateView(APIView):
+    permission_classes = (IsAuthenticated, CanUpdatePairings)
+
+    @extend_schema(
+        operation_id="amendPairing",
+        tags=["Management"],
+        examples=examples.PAIRING_UPDATE,
+        summary="Amend the pairing of two players",
+        description=(
+            "The API key needs the `tournament.update_pairing` permission. "
+            "The request finds the pairing in the active rounds and changes only the "
+            "fields it holds.\n\n"
+            "When no pairing has the given colors, the request also finds one with "
+            "the colors swapped, unless `strict` is `true`. The answer then has a "
+            "`reversed` of `true`. With swapped colors, a request that holds "
+            "`result`, `whiteConfirmed` or `blackConfirmed` changes nothing and "
+            "gets a 409, because these fields would count for the wrong player.\n\n"
+            "When the pairing is marked as played with reversed colors, it is the "
+            "other way around for `result`: it needs the swapped colors, and gets a "
+            "409 with the colors of the pairing."
+        ),
+        parameters=[LEAGUE],
+        request=PairingUpdateSerializer,
+        responses={
+            200: UpdatedPairingSerializer,
+            400: INVALID,
+            401: UNAUTHENTICATED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+            409: UPDATE_REFUSED,
+        },
+    )
+    def post(self, request: Request, league: str) -> Response:
+        body = PairingUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        wanted = body.validated_data
+        update = update_matching_pairing(
+            league_tag=league,
+            season_tag=wanted.get("season"),
+            white=wanted["white"],
+            black=wanted["black"],
+            strict=wanted["strict"],
+            game_link=wanted.get("gameLink"),
+            result=wanted.get("result"),
+            scheduled_time=wanted.get("scheduledAt"),
+            white_confirmed=wanted.get("whiteConfirmed"),
+            black_confirmed=wanted.get("blackConfirmed"),
+            refuse_sides_when_reversed=True,
+        )
+        if isinstance(update, str):
+            raise refusal(update)
+        return Response(UpdatedPairingSerializer(update).data)
+
+
+def no_content_unless(problem: str | None) -> Response:
+    if problem is not None:
+        raise refusal(problem)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def refusal(problem: str) -> APIException:
+    return Conflict(CONFLICTS[problem]) if problem in CONFLICTS else NotFound()
 
 
 def chat_user_id_in(data: Any) -> str:

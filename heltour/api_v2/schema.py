@@ -121,7 +121,27 @@ FORBIDDEN = error(
 )
 NOT_FOUND = error("No record matches.", "Not found.")
 AMBIGUOUS = error("More than one record matches.", "More than one record matches.")
+AVAILABILITY_LOCKED = error(
+    "The round is over, or the player has a red card or a scheduled game.",
+    "The player has a scheduled game in the round.",
+)
+ASSIGNMENT_REFUSED = error(
+    "The round is over, or the player cannot take the board.",
+    "The player is not an alternate for the board.",
+)
+UPDATE_REFUSED = error(
+    "More than one pairing matches, `strict` refuses the update, or a result or a "
+    "confirmation would count for the wrong player.",
+    "The pairing has the colors the other way around.",
+)
 
+LEAGUE = OpenApiParameter(
+    "league",
+    str,
+    OpenApiParameter.PATH,
+    pattern=SLUG,
+    description="The tag of a league.",
+)
 LEAGUE_OR_ANY = OpenApiParameter(
     "league",
     str,

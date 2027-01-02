@@ -106,7 +106,7 @@ class ApiV2TestCase(TestCase):
         self,
         method: str,
         path: str,
-        body: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
         api_key: ApiKey | None = None,
     ) -> tuple[int, Any]:
         response = self.client.generic(

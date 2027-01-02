@@ -50,6 +50,26 @@ endpoints = [
         views.PlayerByEmailView.as_view(),
         name="player_by_email",
     ),
+    path(
+        "players:recordContact/",
+        views.PlayerContactView.as_view(),
+        name="player_contact",
+    ),
+    path(
+        "leagues/<slug:league>:setPlayerAvailability/",
+        views.PlayerAvailabilityView.as_view(),
+        name="player_availability",
+    ),
+    path(
+        "leagues/<slug:league>:assignAlternate/",
+        views.AlternateAssignmentView.as_view(),
+        name="alternate_assignment",
+    ),
+    path(
+        "leagues/<slug:league>:amendPairing/",
+        views.PairingUpdateView.as_view(),
+        name="pairing_update",
+    ),
 ]
 
 urlpatterns = [

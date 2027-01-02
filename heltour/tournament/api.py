@@ -1,5 +1,6 @@
 import re
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 import reversion
 from django.db.models import Q
@@ -23,6 +24,7 @@ from heltour.tournament.models import (
     LonePlayerPairing,
     Player,
     PlayerAvailability,
+    PlayerPairing,
     Round,
     Season,
     SeasonPlayer,
@@ -150,9 +152,57 @@ def update_pairing(request):
     except ValueError:
         return HttpResponse("Bad request", status=400)
 
+    update = update_matching_pairing(
+        league_tag=league_tag,
+        season_tag=season_tag,
+        white=white,
+        black=black,
+        strict=strict,
+        game_link=game_link,
+        result=result,
+        scheduled_time=datetime,
+        white_confirmed=white_confirmed,
+        black_confirmed=black_confirmed,
+    )
+    if isinstance(update, str):
+        return JsonResponse({"updated": 0, "error": update})
+    return JsonResponse(
+        {
+            "updated": 1,
+            "reversed": update.reversed,
+            "white": update.pairing.white.lichess_username,
+            "black": update.pairing.black.lichess_username,
+            "game_link_changed": update.game_link_changed,
+            "result_changed": update.result_changed,
+        }
+    )
+
+
+@dataclass(frozen=True)
+class UpdatedPairing:
+    pairing: PlayerPairing
+    reversed: bool
+    game_link_changed: bool
+    result_changed: bool
+
+
+def update_matching_pairing(
+    *,
+    league_tag: str | None,
+    season_tag: str | None,
+    white: str | None,
+    black: str | None,
+    strict: bool,
+    game_link: str | None,
+    result: str | None,
+    scheduled_time: datetime | None,
+    white_confirmed: bool | None,
+    black_confirmed: bool | None,
+    refuse_sides_when_reversed: bool = False,
+) -> UpdatedPairing | str:
     rounds = _get_active_rounds(league_tag=league_tag, season_tag=season_tag)
     if len(rounds) == 0:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
     pairings = []
     for r in rounds:
@@ -166,26 +216,35 @@ def update_pairing(request):
             pairings += list(_get_pairings(round_=r, player=None, white=black, black=white))
 
     if len(pairings) == 0:
-        return JsonResponse({"updated": 0, "error": "not_found"})
+        return "not_found"
     if len(pairings) > 1:
-        return JsonResponse({"updated": 0, "error": "ambiguous"})
+        return "ambiguous"
 
     pairing = pairings[0]
+
+    if refuse_sides_when_reversed:
+        # These fields would count for the wrong player. `colors_reversed` flips the
+        # points of a result, but not the side that a confirmation belongs to.
+        wrong_result = result is not None and reversed != pairing.colors_reversed
+        confirms = (white_confirmed, black_confirmed) != (None, None)
+        if wrong_result or (reversed and confirms):
+            return "colors_reversed"
+
     initial_game_link = pairing.game_link
     initial_result = pairing.result
 
     if strict:
         if game_link is not None and initial_game_link and initial_game_link != game_link:
-            return JsonResponse({"updated": 0, "error": "game_link_conflict"})
+            return "game_link_conflict"
         if result is not None and initial_result and initial_result != result:
-            return JsonResponse({"updated": 0, "error": "result_already_set"})
+            return "result_already_set"
 
     if game_link is not None:
         pairing.game_link = game_link
     if result is not None:
         pairing.result = result
-    if datetime is not None:
-        pairing.scheduled_time = datetime
+    if scheduled_time is not None:
+        pairing.scheduled_time = scheduled_time
     if white_confirmed is not None:
         pairing.white_confirmed = white_confirmed
     if black_confirmed is not None:
@@ -194,15 +253,11 @@ def update_pairing(request):
     with reversion.create_revision():
         reversion.set_comment("API: update_pairing")
         pairing.save()
-    return JsonResponse(
-        {
-            "updated": 1,
-            "reversed": reversed,
-            "white": pairing.white.lichess_username,
-            "black": pairing.black.lichess_username,
-            "game_link_changed": initial_game_link != pairing.game_link,
-            "result_changed": initial_result != pairing.result,
-        }
+    return UpdatedPairing(
+        pairing=pairing,
+        reversed=reversed,
+        game_link_changed=initial_game_link != pairing.game_link,
+        result_changed=initial_result != pairing.result,
     )
 
 
@@ -468,21 +523,37 @@ def assign_alternate(request):
     if team_num is None or board_num is None or not player_name:
         return HttpResponse("Bad request", status=400)
 
+    error = assign_alternate_to_board(
+        league_tag, season_tag, round_num, team_num, board_num, player_name
+    )
+    if error is not None:
+        return JsonResponse({"updated": 0, "error": error})
+    return JsonResponse({"updated": 1})
+
+
+def assign_alternate_to_board(
+    league_tag: str | None,
+    season_tag: str | None,
+    round_num: int | None,
+    team_num: int,
+    board_num: int,
+    player_name: str,
+) -> str | None:
     try:
         round_ = _get_next_round(league_tag, season_tag, round_num)
         season = round_.season
         team = season.team_set.filter(number=team_num)[0]
-        player = Player.objects.filter(lichess_username__iexact=player_name).first()
     except IndexError:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
+    player = Player.objects.filter(lichess_username__iexact=player_name).first()
     if player is None:
-        return JsonResponse({"updated": 0, "error": "player_not_found"})
+        return "player_not_found"
 
     if round_.is_completed:
-        return JsonResponse({"updated": 0, "error": "round_over"})
+        return "round_over"
 
-    alternate = Alternate.objects.filter(
+    alternate =Alternate.objects.filter(
         season_player__season=season,
         season_player__player=player,
         board_number=board_num,
@@ -491,7 +562,7 @@ def assign_alternate(request):
         player=player, board_number__gte=board_num
     ).first()
     if alternate is None and member_playing_up is None:
-        return JsonResponse({"updated": 0, "error": "not_an_alternate"})
+        return "not_an_alternate"
 
     AlternateAssignment.objects.update_or_create(
         round=round_,
@@ -499,8 +570,7 @@ def assign_alternate(request):
         board_number=board_num,
         defaults={"player": player, "replaced_player": None},
     )
-
-    return JsonResponse({"updated": 1})
+    return None
 
 
 @csrf_exempt
@@ -524,32 +594,49 @@ def set_availability(request):
     except ValueError:
         return HttpResponse("Bad request", status=400)
 
+    error = set_player_availability(
+        league_tag, season_tag, round_num, player_name, is_available
+    )
+    if error is not None:
+        return JsonResponse({"updated": 0, "error": error})
+    return JsonResponse({"updated": 1})
+
+
+def set_player_availability(
+    league_tag: str | None,
+    season_tag: str | None,
+    round_num: int | None,
+    player_name: str | None,
+    is_available: bool,
+) -> str | None:
     try:
         round_ = _get_next_round(league_tag, season_tag, round_num)
-        player = Player.objects.filter(lichess_username__iexact=player_name).first()
-        season_player = SeasonPlayer.objects.filter(
-            player=player, season=round_.season
-        ).first()
     except IndexError:
-        return JsonResponse({"updated": 0, "error": "no_matching_rounds"})
+        return "no_matching_rounds"
 
+    player = Player.objects.filter(lichess_username__iexact=player_name).first()
     if player is None:
-        return JsonResponse({"updated": 0, "error": "player_not_found"})
+        return "player_not_found"
 
     if round_.is_completed:
-        return JsonResponse({"updated": 0, "error": "round_over"})
+        return "round_over"
+
+    season_player = SeasonPlayer.objects.filter(
+        player=player, season=round_.season
+    ).first()
+    if season_player is None:
+        return "player_not_in_season"
 
     if season_player.card_color == "red":
-        return JsonResponse({"updated": 0, "error": "player_red_card"})
+        return "player_red_card"
 
     if season_player.has_scheduled_game_in_round(round_):
-        return JsonResponse({"updated": 0, "error": "scheduled_game"})
+        return "scheduled_game"
 
     PlayerAvailability.objects.update_or_create(
         round=round_, player=player, defaults={"is_available": is_available}
     )
-
-    return JsonResponse({"updated": 1})
+    return None
 
 
 @require_GET
@@ -658,15 +745,19 @@ def player_contact(request):
     if not sender or not recip:
         return HttpResponse("Bad request", status=400)
 
+    return JsonResponse({"updated": record_player_contact(sender, recip)})
+
+
+def record_player_contact(sender: str, recipient: str) -> int:
     rounds = _get_active_rounds(None, None)
     updated = 0
     time = timezone.now()
     for r in rounds:
         pairings = r.pairings.filter(
             white__lichess_username__iexact=sender,
-            black__lichess_username__iexact=recip,
+            black__lichess_username__iexact=recipient,
         ) | r.pairings.filter(
-            white__lichess_username__iexact=recip,
+            white__lichess_username__iexact=recipient,
             black__lichess_username__iexact=sender,
         )
         for p in pairings:
@@ -678,8 +769,7 @@ def player_contact(request):
             presence.last_msg_time = time
             presence.save()
             updated += 1
-
-    return JsonResponse({"updated": updated})
+    return updated
 
 
 @csrf_exempt

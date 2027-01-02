@@ -208,3 +208,73 @@ LINK_CHAT_ACCOUNT = [
 ]
 UNLINK_CHAT_ACCOUNT = [INVALID_CHAT_USER, LINKED_ELSEWHERE]
 PLAYERS_BY_CHAT_USER = [response("Players", {"players": [ALICE]}), INVALID_CHAT_USER]
+PLAYER_CONTACT = [
+    OpenApiExample(
+        "Contact", value={"sender": "Alice", "recipient": "Bob"}, request_only=True
+    ),
+    response("Opponents", {"updated": 1}),
+    response("Not opponents", {"updated": 0}),
+    invalid("recipient", "This field is required."),
+]
+PLAYER_AVAILABILITY = [
+    OpenApiExample(
+        "Next round",
+        value={"player": "Alice", "available": False},
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Given round",
+        value={"season": "42", "round": 3, "player": "Alice", "available": False},
+        request_only=True,
+    ),
+    invalid("available", "This field is required."),
+]
+ALTERNATE_ASSIGNMENT = [
+    OpenApiExample(
+        "Next round",
+        value={"team": 7, "board": 2, "player": "Carol"},
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Given round",
+        value={
+            "season": "42",
+            "round": 3,
+            "team": 7,
+            "board": 2,
+            "player": "Carol",
+        },
+        request_only=True,
+    ),
+    invalid("team", "This field is required."),
+]
+PAIRING_UPDATE = [
+    OpenApiExample(
+        "Finished game",
+        value={
+            "white": "Alice",
+            "black": "Bob",
+            "strict": True,
+            "gameLink": GAME_LINK["url"],
+            "result": "1-0",
+        },
+        request_only=True,
+    ),
+    OpenApiExample(
+        "Scheduled game",
+        value={"white": "Alice", "black": "Bob", "scheduledAt": 1793644200000},
+        request_only=True,
+    ),
+    response(
+        "Updated",
+        {
+            "id": 90210,
+            "white": ALICE,
+            "black": BOB,
+            "reversed": False,
+            "gameLinkChanged": True,
+            "resultChanged": True,
+        },
+    ),
+    invalid("gameLink", "Enter the link of a lichess game."),
+]

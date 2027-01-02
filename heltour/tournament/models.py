@@ -1622,6 +1622,11 @@ class PlayerPairing(_BaseModel):
 
     tv_state = models.CharField(max_length=31, default='default', choices=TV_STATE_OPTIONS)
 
+    class Meta:
+        permissions = (
+            ('update_pairing', 'Can update the game, result and schedule of a pairing'),
+        )
+
     def __init__(self, *args, **kwargs):
         super(PlayerPairing, self).__init__(*args, **kwargs)
         self.initial_result = '' if self.pk is None else self.result
@@ -2252,6 +2257,9 @@ class PlayerAvailability(_BaseModel):
 
     class Meta:
         verbose_name_plural = 'player availabilities'
+        permissions = (
+            ('set_player_availability', 'Can set whether a player is available for a round'),
+        )
 
     def __init__(self, *args, **kwargs):
         super(PlayerAvailability, self).__init__(*args, **kwargs)
@@ -2383,6 +2391,9 @@ class AlternateAssignment(_BaseModel):
 
     class Meta:
         unique_together = ('round', 'team', 'board_number')
+        permissions = (
+            ('assign_alternate', 'Can assign an alternate to a board'),
+        )
 
     def __init__(self, *args, **kwargs):
         super(AlternateAssignment, self).__init__(*args, **kwargs)
@@ -2919,6 +2930,11 @@ class PlayerPresence(_BaseModel):
     first_msg_time = models.DateTimeField(null=True, blank=True)
     last_msg_time = models.DateTimeField(null=True, blank=True)
     online_for_game = models.BooleanField(default=False)
+
+    class Meta:
+        permissions = (
+            ('record_player_contact', 'Can record that a player contacted their opponent'),
+        )
 
     def __str__(self):
         return '%s' % (self.player)

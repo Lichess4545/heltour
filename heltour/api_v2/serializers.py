@@ -1,7 +1,8 @@
 import re
 from base64 import b64decode, urlsafe_b64encode
+from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal, TypeVar
 
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
+from rest_framework.fields import empty
 from rest_framework.utils.serializer_helpers import ReturnDict
 
 from heltour.api_v2.selectors import (
@@ -20,8 +22,9 @@ from heltour.api_v2.selectors import (
     RoundWithPairings,
 )
 from heltour.tournament import email_addresses
-from heltour.tournament.api import export_time_control
+from heltour.tournament.api import UpdatedPairing, export_time_control
 from heltour.tournament.models import (
+    RESULT_OPTIONS,
     League,
     LonePlayerPairing,
     Player,
@@ -32,6 +35,7 @@ from heltour.tournament.models import (
     TeamPairing,
     TeamPlayerPairing,
     get_gamelink_from_gameid,
+    normalize_gamelink,
     result_is_forfeit,
 )
 
@@ -55,9 +59,23 @@ class WithoutNullsSerializer(serializers.Serializer[Instance]):
 
 
 @extend_schema_field(OpenApiTypes.INT64)
-class EpochMillisecondsField(serializers.Field[datetime, datetime, int, Any]):
+class EpochMillisecondsField(serializers.Field[datetime, Any, int, Any]):
     def to_representation(self, value: datetime) -> int:
         return round(value.timestamp() * 1000)
+
+    def to_internal_value(self, data: Any) -> datetime:
+        if type(data) is int:
+            with suppress(ValueError, OverflowError, OSError):
+                return datetime.fromtimestamp(data / 1000, UTC)
+        raise serializers.ValidationError(
+            "Enter a timestamp in milliseconds since the Unix epoch."
+        )
+
+
+class ExplicitBooleanField(serializers.BooleanField):
+    """A boolean that a form can leave out without it counting as `false`."""
+
+    default_empty_html = empty
 
 
 class ActiveQuerySerializer(serializers.Serializer[None]):
@@ -134,6 +152,103 @@ class ChatUserIdSerializer(serializers.Serializer[None]):
         ):
             raise serializers.ValidationError("Enter a Zulip user id.")
         return chat_user_id
+
+
+class PlayerContactSerializer(serializers.Serializer[None]):
+    sender = serializers.CharField(
+        help_text="The lichess username of the player who sent the message."
+    )
+    recipient = serializers.CharField(
+        help_text="The lichess username of the player who received the message."
+    )
+
+
+class UpdatedPairingsSerializer(serializers.Serializer[dict[str, int]]):
+    updated = serializers.IntegerField(help_text="The number of updated pairings.")
+
+
+class UnfinishedRoundSerializer(serializers.Serializer[None]):
+    season = serializers.CharField(
+        required=False,
+        help_text=(
+            "The tag of an active season. Without it, the request uses the newest "
+            "active season that has an unfinished round."
+        ),
+    )
+    round = serializers.IntegerField(
+        required=False,
+        help_text=(
+            "The `number` of a round, not its `id`. Without it, the request uses "
+            "the first unfinished round."
+        ),
+    )
+
+
+class PlayerAvailabilitySerializer(UnfinishedRoundSerializer):
+    player = serializers.CharField(help_text="The lichess username of the player.")
+    available = ExplicitBooleanField()
+
+
+class AlternateAssignmentSerializer(UnfinishedRoundSerializer):
+    team = serializers.IntegerField(help_text="The `number` of the team.")
+    board = serializers.IntegerField(min_value=1, help_text="The number of the board.")
+    player = serializers.CharField(
+        help_text="The lichess username of the player who takes the board."
+    )
+
+
+class PairingUpdateSerializer(serializers.Serializer[None]):
+    season = serializers.CharField(
+        required=False,
+        help_text="The tag of a season. Without it, every active season counts.",
+    )
+    white = serializers.CharField(
+        help_text="The lichess username or the chat user id of a player."
+    )
+    black = serializers.CharField(
+        help_text="The lichess username or the chat user id of the opponent."
+    )
+    strict = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "`true` refuses swapped colors, and another game link or result than the "
+            "one the pairing has."
+        ),
+    )
+    gameLink = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="The link of the lichess game. An empty text removes the link.",
+    )
+    result = serializers.ChoiceField(
+        [value for value, _ in RESULT_OPTIONS],
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "The score of white, then of black. `X` and `F` mark a forfeit, and `Z` "
+            "marks a scheduling draw. An empty text removes the result."
+        ),
+    )
+    scheduledAt = EpochMillisecondsField(
+        required=False,
+        help_text=(
+            "A new time removes the confirmations of both players, also those in "
+            "the same request."
+        ),
+    )
+    whiteConfirmed = ExplicitBooleanField(
+        required=False, help_text="Whether white confirmed the scheduled time."
+    )
+    blackConfirmed = ExplicitBooleanField(
+        required=False, help_text="Whether black confirmed the scheduled time."
+    )
+
+    def validate_gameLink(self, game_link: str) -> str:
+        normalized, valid = normalize_gamelink(game_link)
+        if not valid:
+            raise serializers.ValidationError("Enter the link of a lichess game.")
+        link: str = normalized
+        return link
 
 
 class LeagueSerializer(WithoutNullsSerializer[League]):
@@ -236,6 +351,17 @@ class UserSerializer(WithoutNullsSerializer[Player]):
 
     def user_id(self, player: Player) -> str:
         return player.lichess_username.lower()
+
+
+class UpdatedPairingSerializer(serializers.Serializer[UpdatedPairing]):
+    id = serializers.IntegerField(source="pairing.id")
+    white = UserSerializer(source="pairing.white")
+    black = UserSerializer(source="pairing.black")
+    reversed = serializers.BooleanField(
+        help_text="Whether the pairing has the colors the other way around."
+    )
+    gameLinkChanged = serializers.BooleanField(source="game_link_changed")
+    resultChanged = serializers.BooleanField(source="result_changed")
 
 
 class PlayersSerializer(serializers.Serializer[QuerySet[Player]]):
