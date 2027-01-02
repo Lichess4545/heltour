@@ -1,6 +1,6 @@
 # heltour
 
-League management software for the [Lichess4545](https://www.lichess4545.com) leagues.
+League management software for the Lichess4545 leagues. This codebase runs both the [Lichess4545 website](https://www.lichess4545.com) and its API. See the [API documentation](https://www.lichess4545.com/api/v2/docs/) for the available endpoints.
 
 ## Run heltour locally
 
@@ -65,16 +65,6 @@ ty is installed for `heltour/api_v2/` as well, and it runs only by hand:
 devenv shell -- ty check
 ```
 
-## API documentation
-
-drf-spectacular generates an OpenAPI schema for the v2 REST API from the `@extend_schema` decorators in `heltour/api_v2/views.py`. A running server serves the schema at `/api/v2/schema/` and a [Scalar](https://scalar.com) page for it at `/api/v2/docs/`. Neither URL needs an API key. Every v2 GET endpoint that returns publicly available data works without an API key. An API key and its permissions guard only the endpoints that write data and the endpoints that read data that is not public. The page loads Scalar from the jsDelivr CDN. The v2 tests check every response and every example against the schema.
-
-This command writes the schema to `schema.yml`, and it fails when drf-spectacular reports a warning or an invalid schema:
-
-```
-devenv shell -- python manage.py spectacular --validate --fail-on-warn --file schema.yml
-```
-
 ## Contributing
 
 - Read [AI_POLICY.md](AI_POLICY.md) before you open a pull request.
@@ -82,4 +72,7 @@ devenv shell -- python manage.py spectacular --validate --fail-on-warn --file sc
 - Use an editor with [EditorConfig](https://editorconfig.org) support.
 - Commit a new `python-deps.hash` with every change to `poetry.lock`. CI commits the hash for branches in this repository. On a fork, run `ci/python-deps-hash.sh` with nix installed and commit `python-deps.hash`.
 
-[docs/deployment.md](docs/deployment.md) covers releases, the container image and production.
+## More documentation
+
+- [docs/api.md](docs/api.md) covers how the v2 API schema and its documentation page are generated, served and validated, and how the API follows Google's AIPs.
+- [docs/deployment.md](docs/deployment.md) covers releases, the container image and production.
