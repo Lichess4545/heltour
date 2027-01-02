@@ -1,6 +1,6 @@
 # heltour
 
-League management software for the [Lichess4545](https://www.lichess4545.com) leagues.
+League management software for the Lichess4545 leagues. This codebase runs both the [Lichess4545 website](https://www.lichess4545.com) and its API. See the [API documentation](https://www.lichess4545.com/api/v2/docs/) for the available endpoints.
 
 ## Run heltour locally
 
