@@ -187,7 +187,10 @@ ROUND = [
 SEASONS = [response("Seasons", {"seasons": [TEAM_SEASON, LONE_SEASON]})]
 SEASON = [response("Team league", TEAM_SEASON), response("Lone league", LONE_SEASON)]
 GAMES = [
-    response("Games", {"games": [TEAM_GAME, LONE_GAME], "nextPageToken": "OTAyMTA"}),
+    response(
+        "Games",
+        {"games": [TEAM_GAME, LONE_GAME], "nextPageToken": "wlyfjUen1i_1v4ToIsLtrg"},
+    ),
     invalid("pageToken", "Enter a valid page token."),
 ]
 GAME = [response("Team league", TEAM_GAME), response("Lone league", LONE_GAME)]

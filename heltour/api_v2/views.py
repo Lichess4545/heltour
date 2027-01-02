@@ -175,7 +175,9 @@ class GamesView(PublicView):
             "A page holds at most `pageSize` games. A `pageSize` of 0 asks for "
             f"{DEFAULT_PAGE_SIZE} games, and a page never holds more than "
             f"{MAX_PAGE_SIZE} games. The `nextPageToken` of a page is the "
-            "`pageToken` of the next page, and the last page has no `nextPageToken`."
+            "`pageToken` of the next page, and the last page has no `nextPageToken`. "
+            "A page token works only on the list that gave it, so the league and "
+            "the season must stay the same. The `pageSize` may change."
         ),
         parameters=[LEAGUE_OR_ANY, SEASON_OR_ANY, PageQuerySerializer],
         responses={
@@ -187,7 +189,9 @@ class GamesView(PublicView):
         auth=[],
     )
     def get(self, request: Request, league: str, season: str) -> Response:
-        query = PageQuerySerializer(data=request.query_params)
+        query = PageQuerySerializer(
+            data=request.query_params, context={"request": request}
+        )
         query.is_valid(raise_exception=True)
         position: int = query.validated_data["pageToken"]
         size: int = query.validated_data["pageSize"]
@@ -195,7 +199,7 @@ class GamesView(PublicView):
         if not selectors.seasons_exist(league_tag, season_tag):
             raise NotFound
         page = selectors.games_page(league_tag, season_tag, position, size)
-        return Response(GamesPageSerializer(page).data)
+        return Response(GamesPageSerializer(page, context={"request": request}).data)
 
 
 class GameView(PublicView):

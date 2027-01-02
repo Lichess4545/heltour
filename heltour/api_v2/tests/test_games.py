@@ -311,6 +311,14 @@ class GamesErrorTestCase(ShushedApiV2TestCase, GamesFixture):
     def test_when_the_page_token_is_malformed_the_request_is_bad(self) -> None:
         self.assertEqual(self.status_of(EVERY_GAME, pageToken="!!!"), 400)
         self.assertEqual(self.status_of(EVERY_GAME, pageToken="bm90LWEtdG9rZW4"), 400)
+        self.assertEqual(self.status_of(EVERY_GAME, pageToken="OTAyMTA"), 400)
+
+    def test_when_the_page_token_is_of_another_list_the_request_is_bad(self) -> None:
+        self._team_game("teamgam1")
+        self._team_game("teamgam2", board_number=2)
+        token = self.get_json(EVERY_GAME, pageSize="1")["nextPageToken"]
+        self.assertEqual(self.status_of(EVERY_GAME, pageToken=token), 200)
+        self.assertEqual(self.status_of(TEAM_GAMES, pageToken=token), 400)
 
     def test_when_the_league_is_unknown_the_games_are_not_found(self) -> None:
         path = "/api/v2/leagues/unknown/seasons/-/games/"
