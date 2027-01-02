@@ -4,6 +4,12 @@ Rendered by [git-cliff](https://git-cliff.org) from the conventional commits
 behind each tag. `release` rewrites this file in full on every release, so an
 edit made here is lost — edit the commit messages instead.
 
+## v2.13.2 — 2027-01-02
+
+### Tooling
+
+- **api**: Update the v2 API to more closely follow google's AIP ([#863](https://github.com/Lichess4545/heltour/pull/863)) ([46ccabe](https://github.com/Lichess4545/heltour/commit/46ccabebb1deca452cd63e82c60c8447803a3ffb))
+
 ## v2.13.1 — 2027-01-01
 
 ### Fixes
