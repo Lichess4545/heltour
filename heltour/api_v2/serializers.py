@@ -6,6 +6,7 @@ from typing import Any, Literal, TypeVar
 
 from django.conf import settings
 from django.db.models import QuerySet
+from django.utils.crypto import constant_time_compare, salted_hmac
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
@@ -39,6 +40,7 @@ ZULIP_USER_ID = re.compile(r"[1-9][0-9]*")
 Instance = TypeVar("Instance")
 Pairing = TypeVar("Pairing", bound=PlayerPairing)
 
+PAGE_TOKEN_SALT = "heltour.api_v2.page_token"
 DEFAULT_PAGE_SIZE = 500
 MAX_PAGE_SIZE = 1000
 
@@ -79,20 +81,38 @@ class PageQuerySerializer(serializers.Serializer[None]):
 
     def validate_pageToken(self, token: str) -> int:
         try:
-            return position_of(token) if token else 0
+            return position_of(token, self.context["request"].path) if token else 0
         except ValueError as malformed:
             raise serializers.ValidationError(
                 "Enter a valid page token."
             ) from malformed
 
 
-def page_token(position: int) -> str:
-    return urlsafe_b64encode(str(position).encode()).decode().rstrip("=")
+def page_token(position: int, list_path: str) -> str:
+    masked = (position ^ mask_of(list_path)).to_bytes(8, "big")
+    sealed = masked + seal_of(masked, list_path)
+    return urlsafe_b64encode(sealed).decode().rstrip("=")
 
 
-def position_of(page_token: str) -> int:
+def position_of(page_token: str, list_path: str) -> int:
     padded = page_token + "=" * (-len(page_token) % 4)
-    return int(b64decode(padded, altchars=b"-_", validate=True))
+    sealed = b64decode(padded, altchars=b"-_", validate=True)
+    masked, seal = sealed[:8], sealed[8:]
+    if not constant_time_compare(seal, seal_of(masked, list_path)):
+        raise ValueError
+    return int.from_bytes(masked, "big") ^ mask_of(list_path)
+
+
+def mask_of(list_path: str) -> int:
+    return int.from_bytes(digest(list_path)[:8], "big")
+
+
+def seal_of(masked: bytes, list_path: str) -> bytes:
+    return digest(f"{masked.hex()}{list_path}")[:8]
+
+
+def digest(value: str) -> bytes:
+    return salted_hmac(PAGE_TOKEN_SALT, value, algorithm="sha256").digest()
 
 
 class EmailSerializer(serializers.Serializer[None]):
@@ -403,4 +423,6 @@ class GamesPageSerializer(WithoutNullsSerializer[GamesPage]):
 
     def next_page_token(self, page: GamesPage) -> str | None:
         position = page.next_position
-        return None if position is None else page_token(position)
+        if position is None:
+            return None
+        return page_token(position, self.context["request"].path)

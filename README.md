@@ -67,7 +67,7 @@ devenv shell -- ty check
 
 ## API documentation
 
-drf-spectacular generates an OpenAPI schema for the v2 REST API from the `@extend_schema` decorators in `heltour/api_v2/views.py`. A running server serves the schema at `/api/v2/schema/` and a [Scalar](https://scalar.com) page for it at `/api/v2/docs/`. Neither URL needs an API key. The page loads Scalar from the jsDelivr CDN. The v2 tests check every response and every example against the schema.
+drf-spectacular generates an OpenAPI schema for the v2 REST API from the `@extend_schema` decorators in `heltour/api_v2/views.py`. A running server serves the schema at `/api/v2/schema/` and a [Scalar](https://scalar.com) page for it at `/api/v2/docs/`. Neither URL needs an API key. Every v2 GET endpoint that returns publicly available data works without an API key. An API key and its permissions guard only the endpoints that write data and the endpoints that read data that is not public. The page loads Scalar from the jsDelivr CDN. The v2 tests check every response and every example against the schema.
 
 This command writes the schema to `schema.yml`, and it fails when drf-spectacular reports a warning or an invalid schema:
 
