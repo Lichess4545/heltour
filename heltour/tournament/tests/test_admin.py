@@ -347,8 +347,8 @@ class SeasonAdminTestCase(TestCase):
             follow=True,
         )
         message.assert_called_with(
-            ANY, "Spam sent to 4 teams.", ANY
-        )  # bug that should be fixed, spam was not sent to 4 teams.
+            ANY, "Spam sent to 0 teams. Skipped 4 teams without a Slack channel.", ANY
+        )
         cb_message.assert_not_called()
         self.assertTemplateUsed(response, "admin/change_list.html")
         # create channels
