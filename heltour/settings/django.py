@@ -58,14 +58,16 @@ SPECTACULAR_SETTINGS = {
 
 ## Authentication
 
-Seasons and games are public. Every other request needs an API key, sent after the word `Token` in the `Authorization` header:
+Every GET request that returns publicly available data works without an API key. An API key and its permissions guard only the requests that write data and the requests that read data that is not public.
+
+A guarded request sends its API key after the word `Token` in the `Authorization` header:
 
 ```shell
-curl https://www.lichess4545.com/api/v2/leagues/ \\
+curl https://www.lichess4545.com/api/v2/players/alice/chat-account/ \\
   --header 'Authorization: Token YOUR_API_KEY'
 ```
 
-Some endpoints also need a permission, which a key gets from its groups. Site admins create keys and assign their groups.
+A guarded endpoint also needs a permission, which a key gets from its groups. Site admins create keys and assign their groups. A request that sends an unknown key gets a 401 response, even from a public endpoint.
 
 ## Conventions
 

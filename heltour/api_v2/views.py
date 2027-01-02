@@ -55,7 +55,11 @@ class Ambiguous(APIException):
     default_code = "ambiguous"
 
 
-class LeaguesView(APIView):
+class PublicView(APIView):
+    permission_classes = (AllowAny,)
+
+
+class LeaguesView(PublicView):
     @extend_schema(
         operation_id="listLeagues",
         tags=["Leagues"],
@@ -63,14 +67,15 @@ class LeaguesView(APIView):
         summary="List the leagues",
         description="Without `active`, the list holds every league.",
         parameters=[ActiveQuerySerializer],
-        responses={200: LeaguesSerializer, 400: INVALID, 401: UNAUTHENTICATED},
+        responses={200: LeaguesSerializer, 400: INVALID, 401: UNKNOWN_KEY},
+        auth=[],
     )
     def get(self, request: Request) -> Response:
         leagues = selectors.leagues(active_filter(request))
         return Response(LeaguesSerializer(leagues).data)
 
 
-class LeagueView(APIView):
+class LeagueView(PublicView):
     @extend_schema(
         operation_id="getLeague",
         tags=["Leagues"],
@@ -79,16 +84,17 @@ class LeagueView(APIView):
         description="The rounds are the rounds with published pairings.",
         responses={
             200: LeagueWithRoundsSchema,
-            401: UNAUTHENTICATED,
+            401: UNKNOWN_KEY,
             404: NOT_FOUND,
         },
+        auth=[],
     )
     def get(self, request: Request, tag: str) -> Response:
         league = found(selectors.league_with_rounds(tag))
         return Response(LeagueWithRoundsSerializer(league).data)
 
 
-class RoundsView(APIView):
+class RoundsView(PublicView):
     @extend_schema(
         operation_id="listRounds",
         tags=["Rounds"],
@@ -102,9 +108,10 @@ class RoundsView(APIView):
         responses={
             200: RoundsSerializer,
             400: INVALID,
-            401: UNAUTHENTICATED,
+            401: UNKNOWN_KEY,
             404: NOT_FOUND,
         },
+        auth=[],
     )
     def get(self, request: Request, tag: str) -> Response:
         league = found(selectors.league(tag))
@@ -112,7 +119,7 @@ class RoundsView(APIView):
         return Response(RoundsSerializer(rounds).data)
 
 
-class RoundView(APIView):
+class RoundView(PublicView):
     @extend_schema(
         operation_id="getRound",
         tags=["Rounds"],
@@ -121,17 +128,14 @@ class RoundView(APIView):
         parameters=[ROUND_ID],
         responses={
             200: RoundWithPairingsSchema,
-            401: UNAUTHENTICATED,
+            401: UNKNOWN_KEY,
             404: NOT_FOUND,
         },
+        auth=[],
     )
     def get(self, request: Request, tag: str, round_id: int) -> Response:
         round_ = found(selectors.round_with_pairings(tag, round_id))
         return Response(RoundWithPairingsSerializer(round_).data)
-
-
-class PublicView(APIView):
-    permission_classes = (AllowAny,)
 
 
 class SeasonsView(PublicView):

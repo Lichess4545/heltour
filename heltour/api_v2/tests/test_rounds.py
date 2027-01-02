@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from heltour.api_v2.tests.testutils import ApiV2TestCase, ShushedApiV2TestCase
+from heltour.api_v2.tests.testutils import PublicApiV2TestCase, ShushedApiV2TestCase
 from heltour.tournament.models import (
     LonePlayerPairing,
     PlayerPairing,
@@ -19,7 +19,7 @@ from heltour.tournament.tests.testutils import (
 )
 
 
-class RoundsFixture(ApiV2TestCase):
+class RoundsFixture(PublicApiV2TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -73,7 +73,7 @@ class RoundsErrorTestCase(ShushedApiV2TestCase, RoundsFixture):
         self.assertEqual(self.status_of("/api/v2/leagues/unknown/rounds/"), 404)
 
 
-class RoundFixture(ApiV2TestCase):
+class RoundFixture(PublicApiV2TestCase):
     match: TeamPairing
 
     @classmethod
@@ -231,20 +231,20 @@ class RoundTestCase(RoundFixture):
     def test_when_boards_are_added_the_query_count_stays_the_same(self) -> None:
         path = self._round_path("team")
         self._board(1)
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             self.assertEqual(len(self.get_json(path)["pairings"]), 1)
         self._board(2, "Player4", "Player2")
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             self.assertEqual(len(self.get_json(path)["pairings"]), 2)
 
     def test_when_lone_pairings_are_added_the_query_count_stays_the_same(self) -> None:
         path = self._round_path("lone")
         self._lone_pairing()
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             self.assertEqual(len(self.get_json(path)["pairings"]), 1)
         self._lone_pairing("Player3", "Player4")
         self._lone_pairing("Player5", "Player6")
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             self.assertEqual(len(self.get_json(path)["pairings"]), 3)
 
 

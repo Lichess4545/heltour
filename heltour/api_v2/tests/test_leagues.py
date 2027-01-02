@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
-from heltour.api_v2.tests.testutils import ApiV2TestCase, ShushedApiV2TestCase
+from heltour.api_v2.tests.testutils import PublicApiV2TestCase, ShushedApiV2TestCase
 from heltour.tournament.models import League, Round, Season
 
 
-class LeaguesFixture(ApiV2TestCase):
+class LeaguesFixture(PublicApiV2TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -103,7 +103,7 @@ class LeaguesErrorTestCase(ShushedApiV2TestCase, LeaguesFixture):
         self.assertEqual(self.status_of("/api/v2/leagues/", active="maybe"), 400)
 
 
-class LeagueFixture(ApiV2TestCase):
+class LeagueFixture(PublicApiV2TestCase):
     league: League
     older: Season
     newer: Season
